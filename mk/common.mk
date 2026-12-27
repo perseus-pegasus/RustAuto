@@ -1,5 +1,10 @@
 # Shared toolchain variables, target lists, Make macros, and BSP startup objects.
 
+# Prevent GNU Make 4.3 pipe-based jobserver FDs (closed in non-'+' recipes and Python
+# subprocesses) from triggering rustc/cargo EBADF warnings via MAKEFLAGS/MFLAGS while
+# preserving MAKEFLAGS propagation (e.g., -n dry-runs and -j) into recursive $(MAKE).
+export CARGO_MAKEFLAGS :=
+
 HOST_CC ?= $(shell command -v clang 2>/dev/null || command -v cc 2>/dev/null || echo cc)
 CARGO ?= $(shell command -v cargo 2>/dev/null || echo $(HOME)/.cargo/bin/cargo)
 RUSTC ?= $(shell command -v rustc 2>/dev/null || echo $(HOME)/.cargo/bin/rustc)

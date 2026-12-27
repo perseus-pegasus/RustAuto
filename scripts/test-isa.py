@@ -25,9 +25,15 @@ def _run(
     capture: bool = False,
     check: bool = True,
 ) -> subprocess.CompletedProcess[str]:
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in {"MAKEFLAGS", "MFLAGS", "CARGO_MAKEFLAGS"}
+    }
     return subprocess.run(
         cmd,
         cwd=ROOT,
+        env=env,
         input=stdin,
         text=True,
         capture_output=capture,
