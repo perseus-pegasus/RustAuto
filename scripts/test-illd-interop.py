@@ -234,6 +234,7 @@ section_layout :vtc:linear
     assert conv_crc.is_file(), f"Missing generated CRC manifest: {conv_crc}"
     run([
         str(LLD), "-flavor", "gnu", "-T", str(conv_ld),
+        "-u", "__A0_MEM", "-u", "__A1_MEM", "-u", "__A8_MEM", "-u", "__A9_MEM",
         str(start_tc4), str(probe_tc4), str(drv_tc4), str(main_tc4),
         "-o", str(conv_elf),
     ])

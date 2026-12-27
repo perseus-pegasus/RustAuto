@@ -25,6 +25,7 @@ pub const REQUIRED_BINARIES: &[&str] = &[
     "clang",
     "clang++",
     "clangd",
+    "clang-tidy",
     "lld",
     "llvm-profdata",
     "llvm-cov",
@@ -32,6 +33,7 @@ pub const REQUIRED_BINARIES: &[&str] = &[
     "rustauto-stack-analyzer",
     "rustauto-safety-check",
     "cargo-rustauto-cov",
+    "cargo-rustauto-new",
     "rustauto-runner",
     "clippy-driver",
     "cargo-clippy",
@@ -1860,13 +1862,14 @@ exit 0
 
     #[test]
     fn required_constants_match_release_layout() {
-        assert_eq!(REQUIRED_BINARIES.len(), 18);
+        assert_eq!(REQUIRED_BINARIES.len(), 20);
         for expected in [
             "rustc",
             "cargo",
             "clang",
             "clang++",
             "clangd",
+            "clang-tidy",
             "lld",
             "llvm-profdata",
             "llvm-cov",
@@ -1874,6 +1877,7 @@ exit 0
             "rustauto-stack-analyzer",
             "rustauto-safety-check",
             "cargo-rustauto-cov",
+            "cargo-rustauto-new",
             "rustauto-runner",
             "clippy-driver",
             "cargo-clippy",

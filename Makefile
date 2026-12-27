@@ -134,10 +134,11 @@ test-c-runtime-host: ## Build and run host C runtime allocator tests
 	$(HOST_CC) -O2 -Wall -Werror -pthread tests/runtime/stdlib_realloc_concurrency_test.c build/c-runtime-host/stdlib.o -o build/c-runtime-host/stdlib_realloc_concurrency_test
 	build/c-runtime-host/stdlib_realloc_concurrency_test
 
-test-python-host: ## Run offline Python unittest suites (ELF32, HIL helpers, QEMU trace tailing)
+test-python-host: ## Run offline Python unittest suites (ELF32, HIL helpers, QEMU trace tailing, SBOM)
 	python3 -m unittest scripts/test_elf32_util.py
 	python3 -m unittest tests/test_hil_common.py
 	python3 -m unittest tests/validation/test_qemu_trace_tailing.py
+	python3 -m unittest tests/test_generate_sbom.py
 
 test: test-c-runtime-host test-python-host ## Run host C runtime, Python unit, Cargo workspace, flash-ELF, CLI contract, and startup parity tests
 	PATH="$(HOME)/.cargo/bin:$(PATH)" $(CARGO) test --workspace
