@@ -706,7 +706,7 @@ def patch_elf32_crcs(
         load_phdrs.append(ph)
 
     sym_map: dict[str, int] = {}
-    for sym_name, st_value, _st_size in elf._iter_symtab():
+    for sym_name, st_value, _st_size, _st_bind in elf._iter_symtab():
         sym_map.setdefault(sym_name, st_value)
 
     buf = bytearray(elf_bytes)
