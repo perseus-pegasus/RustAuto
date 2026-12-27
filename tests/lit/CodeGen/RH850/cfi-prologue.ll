@@ -1,4 +1,5 @@
 ; RUN: %llc -mtriple=rh850-unknown-none-eabi -mcpu=rh850g4mh -O2 -filetype=asm %s -o - | %FileCheck %s
+; RUN: %llc -mtriple=rh850-unknown-none-eabi -mcpu=rh850g4mh -mattr=+ccrh -O2 -filetype=asm %s -o - | %FileCheck %s --check-prefix=CCRH
 
 declare void @callee(i32)
 declare i32 @callee_ret(i32)
@@ -91,19 +92,19 @@ entry:
   ret i32 %sum
 }
 
-; CHECK-LABEL: cfi_varargs:
-; CHECK: .cfi_startproc
-; CHECK: addi -12, r3, r3
-; CHECK-NEXT: .cfi_def_cfa_offset 12
-; CHECK: prepare {{{.*}}lp}
-; CHECK: .cfi_offset 31, -{{[0-9]+}}
-; CHECK: dispose {{[0-9]+}}, {{{.*}}lp}
-; CHECK-NEXT: .cfi_def_cfa_offset 12
-; CHECK: .cfi_restore 31
-; CHECK: addi 12, r3, r3
-; CHECK-NEXT: .cfi_def_cfa_offset 0
-; CHECK: jmp [r31]
-; CHECK: .cfi_endproc
+; CCRH-LABEL: cfi_varargs:
+; CCRH: .cfi_startproc
+; CCRH: add -12, r3
+; CCRH-NEXT: .cfi_def_cfa_offset 12
+; CCRH: prepare {{{.*}}lp}
+; CCRH: .cfi_offset 31, -{{[0-9]+}}
+; CCRH: dispose {{[0-9]+}}, {{{.*}}lp}
+; CCRH-NEXT: .cfi_def_cfa_offset 12
+; CCRH: .cfi_restore 31
+; CCRH: add 12, r3
+; CCRH-NEXT: .cfi_def_cfa_offset 0
+; CCRH: jmp [r31]
+; CCRH: .cfi_endproc
 
 ; Non-banked interrupt handler (non-prepare path):
 ; emits .cfi_offset for spilled caller-saved GPRs and lp, and epilogue .cfi_restore + offset 0.

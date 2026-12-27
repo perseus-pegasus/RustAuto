@@ -78,6 +78,14 @@ static int fmt_u64_dec(char *tmp, unsigned long long val) {
   return n + fmt_u32_dec(tmp + n, (uint32_t)val);
 }
 
+static double stdio_fabs(double x) {
+  uint64_t bits;
+  memcpy(&bits, &x, sizeof(bits));
+  bits &= 0x7FFFFFFFFFFFFFFFULL;
+  memcpy(&x, &bits, sizeof(x));
+  return x;
+}
+
 static void fmt_float(OutBuf *o, double val, int width, int prec, int left,
                       int zero, int plus, int space, int upper) {
   if (prec < 0)
@@ -94,7 +102,7 @@ static void fmt_float(OutBuf *o, double val, int width, int prec, int left,
   else if (space)
     sign = ' ';
 
-  double aval = fabs(val);
+  double aval = stdio_fabs(val);
   if (isnan(aval) || isinf(aval)) {
     const char *s = isnan(aval) ? (upper ? "NAN" : "nan") : (upper ? "INF" : "inf");
     int slen = 3 + (sign ? 1 : 0);

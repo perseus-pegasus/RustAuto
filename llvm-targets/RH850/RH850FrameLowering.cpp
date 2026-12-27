@@ -717,8 +717,9 @@ void RH850FrameLowering::emitEpilogue(MachineFunction &MF,
         TermIt != EpMBB->end() && TermIt->getOpcode() == RH850::RET_LP;
     const bool HasCFIMutation = UseFP || SeparateLocalAdj || !FoldDisposeRet;
     bool NeedRestoreCFIState = false;
-    if (NeedsCFI && HasCFIMutation &&
-        std::next(EpMBB->getIterator()) != MF.end()) {
+    if (NeedsCFI && HasCFIMutation && MF.size() > 1) {
+      // Check MF.size() rather than block position because MachineBlockPlacement
+      // runs after PEI and can move an epilogue block earlier in the function.
       emitCFI(*EpMBB, DisposeIt, DL,
               MCCFIInstruction::createRememberState(nullptr));
       NeedRestoreCFIState = true;
@@ -809,8 +810,7 @@ void RH850FrameLowering::emitEpilogue(MachineFunction &MF,
   const bool HasCFIMutation =
       !RestoredDwarfRegs.empty() || UseFP || TotalStack != 0;
   bool NeedRestoreCFIState = false;
-  if (NeedsCFI && HasCFIMutation &&
-      std::next(EpMBB->getIterator()) != MF.end()) {
+  if (NeedsCFI && HasCFIMutation && MF.size() > 1) {
     emitCFI(*EpMBB, TermIt, EpDL,
             MCCFIInstruction::createRememberState(nullptr));
     NeedRestoreCFIState = true;
