@@ -19,7 +19,16 @@ const USAGE_LINE: &str = "cargo-rustauto-cov [OPTIONS]";
 
 fn run(cfg: &CliConfig) -> Result<i32, String> {
     validate_runner_preflight(cfg)?;
-    let tc = discover_toolchain(cfg.toolchain_dir.as_deref())?;
+    let is_elf_build_only = cfg.elf.is_some()
+        && cfg.runner == RunnerKind::None
+        && cfg.profraw.is_empty()
+        && cfg.profraw_dirs.is_empty()
+        && cfg.reassemble_chunks.is_empty();
+    let tc = if is_elf_build_only {
+        None
+    } else {
+        Some(discover_toolchain(cfg.toolchain_dir.as_deref())?)
+    };
     fs::create_dir_all(&cfg.out_dir)
         .map_err(|e| format!("failed to create {}: {e}", cfg.out_dir.display()))?;
     if let Some(bundle_dir) = &cfg.audit_bundle {
@@ -30,7 +39,12 @@ fn run(cfg: &CliConfig) -> Result<i32, String> {
     // 1. Obtain ELF (either build with Cargo + stabilized `-C instrument-coverage=mcdc`, or reuse `--elf`).
     let elf = match &cfg.elf {
         Some(path) => path.clone(),
-        None => build_cargo_mcdc(cfg, &tc)?,
+        None => {
+            let tc = tc
+                .as_ref()
+                .ok_or_else(|| "internal error: toolchain not initialized".to_string())?;
+            build_cargo_mcdc(cfg, tc)?
+        }
     };
 
     // 2. Build-only mode: verify ELF32 structure and LLVM profile sections cleanly.
@@ -87,6 +101,10 @@ fn run(cfg: &CliConfig) -> Result<i32, String> {
         return Ok(if verdict.passed { 0 } else { 1 });
     }
 
+    let tc = tc
+        .as_ref()
+        .ok_or_else(|| "internal error: toolchain not initialized".to_string())?;
+
     // 3. Obtain `.profraw` input(s) via explicit `--profraw`/`--profraw-dir`,
     //    chunk reassembly, QEMU GDB-RSP, or winIDEA HIL.
     let mut profraw_inputs: Vec<PathBuf> = Vec::new();
@@ -104,10 +122,10 @@ fn run(cfg: &CliConfig) -> Result<i32, String> {
         let out_p = cfg.out_dir.join("coverage.profraw");
         match cfg.runner {
             RunnerKind::Qemu => {
-                extract_profile_qemu(&elf, &out_p, cfg, &tc)?;
+                extract_profile_qemu(&elf, &out_p, cfg, tc)?;
             }
             RunnerKind::WinIdea => {
-                extract_profile_winidea(&elf, &out_p, cfg, &tc)?;
+                extract_profile_winidea(&elf, &out_p, cfg, tc)?;
             }
             RunnerKind::None => unreachable!(),
         }
@@ -122,7 +140,7 @@ fn run(cfg: &CliConfig) -> Result<i32, String> {
         &profraw_inputs,
         &profdata,
         &cfg.ignore_filename_regex,
-        &tc,
+        tc,
     )?;
     let verdict = evaluate_thresholds(&summary, &cfg.thresholds);
 
@@ -139,7 +157,7 @@ fn run(cfg: &CliConfig) -> Result<i32, String> {
         artifact_dir,
         &effective_formats,
         &cfg.ignore_filename_regex,
-        &tc,
+        tc,
     )?;
 
     // 6. Inspect C/C++ instrumentation status and write ISO 26262-6 audit bundle manifest

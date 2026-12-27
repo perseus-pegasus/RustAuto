@@ -1650,8 +1650,23 @@ index 000000000..5f939cc95
 +CodeGen::createTriCoreTargetCodeGenInfo(CodeGenModule &CGM) {
 +  return std::make_unique<TriCoreTargetCodeGenInfo>(CGM.getTypes());
 +}
+diff --git a/clang/lib/Driver/Driver.cpp b/clang/lib/Driver/Driver.cpp
+index eb3f9cbea..68f73ffde 100644
+--- a/clang/lib/Driver/Driver.cpp
++++ b/clang/lib/Driver/Driver.cpp
+@@ -1734,7 +1734,9 @@ Compilation *Driver::BuildCompilation(ArrayRef<const char *> ArgList) {
+ 
+   // Check if the environment version is valid except wasm case.
+   llvm::Triple Triple = TC.getTriple();
+-  if (!Triple.isWasm()) {
++  if (!Triple.isWasm() &&
++      !(Triple.getArch() == llvm::Triple::rh850 &&
++        Triple.getEnvironmentName().equals_insensitive("ccrh"))) {
+     StringRef TripleVersionName = Triple.getEnvironmentVersionString();
+     StringRef TripleObjectFormat =
+         Triple.getObjectFormatTypeName(Triple.getObjectFormat());
 diff --git a/clang/lib/Driver/ToolChain.cpp b/clang/lib/Driver/ToolChain.cpp
-index 77a2c73f0..6e1d46885 100644
+index 77a2c73f0..2316359da 100644
 --- a/clang/lib/Driver/ToolChain.cpp
 +++ b/clang/lib/Driver/ToolChain.cpp
 @@ -336,6 +336,29 @@ static void getRISCVMultilibFlags(const Driver &D, const llvm::Triple &Triple,
@@ -2316,7 +2331,7 @@ index 3f0ea5c8f..8988d1694 100644
      break;
 diff --git a/lld/ELF/Arch/RH850.cpp b/lld/ELF/Arch/RH850.cpp
 new file mode 100644
-index 000000000..6808c5388
+index 000000000..38e56c9b2
 --- /dev/null
 +++ b/lld/ELF/Arch/RH850.cpp
 @@ -0,0 +1,224 @@
@@ -3062,7 +3077,7 @@ index bfcf5dab4..40dc61e8f 100644
  #include "ELFRelocs/VE.def"
 diff --git a/llvm/include/llvm/BinaryFormat/ELFRelocs/RH850.def b/llvm/include/llvm/BinaryFormat/ELFRelocs/RH850.def
 new file mode 100644
-index 000000000..f30f91fdf
+index 000000000..7a00fbe54
 --- /dev/null
 +++ b/llvm/include/llvm/BinaryFormat/ELFRelocs/RH850.def
 @@ -0,0 +1,32 @@

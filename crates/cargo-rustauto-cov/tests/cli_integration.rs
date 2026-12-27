@@ -571,7 +571,14 @@ fn rh850_preflight_fails_before_cargo_and_allows_build_only_and_profraw() {
         &[("_halt", 0xFE00_0020), ("g_prof_buf", 0xFDE0_2000)],
     );
     fs::write(&rh_elf, &rh_elf_bytes).unwrap();
+    let empty_home = tmp.join("empty_home");
+    fs::create_dir_all(&empty_home).unwrap();
     let out_build_only = Command::new(bin_path())
+        .current_dir(&tmp)
+        .env_remove("RUSTAUTO_TOOLCHAIN_DIR")
+        .env_remove("RUSTAUTO_PREFIX")
+        .env_remove("RUSTAUTO_TOOLCHAIN")
+        .env("HOME", &empty_home)
         .args([
             "--target",
             "rh850-g4mh-unknown-none-elf",
@@ -648,6 +655,7 @@ fn qemu_bin_failing_mock_exits_fast_with_stderr_and_missing_bin_prints_guidance(
         &mock_qemu,
         "#!/bin/sh\necho 'custom-qemu: invalid -M flag for rh850' >&2\nexit 19\n",
     );
+    let tc_dir = create_mock_toolchain(&tmp.join("tc"), "100.00");
     let start = Instant::now();
     let out_fail = Command::new(bin_path())
         .args([
@@ -655,6 +663,8 @@ fn qemu_bin_failing_mock_exits_fast_with_stderr_and_missing_bin_prints_guidance(
             "rh850-g4mh-unknown-none-elf",
             "--elf",
             elf.to_str().unwrap(),
+            "--toolchain-dir",
+            tc_dir.to_str().unwrap(),
             "--qemu-bin",
             mock_qemu.to_str().unwrap(),
             "--out-dir",
@@ -686,6 +696,8 @@ fn qemu_bin_failing_mock_exits_fast_with_stderr_and_missing_bin_prints_guidance(
             "rh850-g4mh-unknown-none-elf",
             "--elf",
             elf.to_str().unwrap(),
+            "--toolchain-dir",
+            tc_dir.to_str().unwrap(),
             "--qemu-bin",
             missing_bin.to_str().unwrap(),
             "--out-dir",

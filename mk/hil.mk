@@ -165,7 +165,7 @@ build-u2b24e-hil-c: install-toolchain build/bsp/rh850_start_ram.o ## Build U2B24
 	python3 scripts/elf32_util.py check-ram build/clang-hil/u2b24e_hil_c.elf --profile u2b24e-c
 	$(LLVM_DWARFDUMP) --verify build/clang-hil/u2b24e_hil_c.elf
 	$(LLVM_OBJDUMP) -d --mcpu=rh850g4mh build/clang-hil/u2b24e_hil_c.elf > build/clang-hil/u2b24e_hil_c.dis
-	$(call CHECK_DISASM,build/clang-hil/u2b24e_hil_c.dis,u2b24e_hil_c,"addf\.d " "ldl\.w " "$(COMMA) (gp|r4)$(COMMA) " "__cxa_throw")
+	$(call CHECK_DISASM,build/clang-hil/u2b24e_hil_c.dis,u2b24e_hil_c,"addf\.d " "ldl\.w " "\[gp\]|\[r4\]|$(COMMA) (gp|r4)$(COMMA) " "__cxa_throw")
 	@echo "RAM-only RH850/U2B24E C++17 HIL ELF (G4MH DFPU, RTTI, EH, setjmp, spinlocks, GP SDA) verified."
 
 build-u2b24e-hil-std: install-toolchain ## Build U2B24E Rust std + panic=unwind HIL ELF

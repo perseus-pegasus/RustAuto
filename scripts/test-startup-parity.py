@@ -1097,11 +1097,12 @@ _default_exception_handler:
                 ]
                 if rel_path == "bsp/rh850-u2x/start.s":
                     req_relocs.extend(["__init_array_start", "__init_array_end"])
-                missing = [s for s in req_relocs if s not in parsed_obj["reloc_syms"]]
+                reloc_syms = parsed_obj.relocation_symbols()
+                missing = [s for s in req_relocs if s not in reloc_syms]
                 assert not missing, f"{rel_path}: missing relocations {missing}"
                 if rel_path == "runtime/c/crt/rh850_crt0.s":
                     for forbidden_sym in ("__init_array_start", "__init_array_end"):
-                        assert forbidden_sym not in parsed_obj["reloc_syms"], (
+                        assert forbidden_sym not in reloc_syms, (
                             f"{rel_path}: standalone CRT must not reference {forbidden_sym} in assembly"
                         )
             start_objs[rel_path] = obj
@@ -1157,14 +1158,12 @@ _default_exception_handler:
                         assert syms["__TRAPTAB_CPU0"] != syms["_start"], (
                             f"{spec['path']}: __TRAPTAB_CPU0 must not alias _start"
                         )
-                        trap_addrs = {
-                            h: elf["symbols"][h] for h in TRICORE_TRAP_HANDLERS
-                        }
+                        trap_addrs = {h: syms[h] for h in TRICORE_TRAP_HANDLERS}
                         assert len(set(trap_addrs.values())) == len(TRICORE_TRAP_HANDLERS), (
                             f"{spec['path']}: standard trap class stubs must have unique addresses: {trap_addrs}"
                         )
                         for h, addr in trap_addrs.items():
-                            assert tt["addr"] <= addr < tt["addr"] + tt["size"], (
+                            assert tt.sh_addr <= addr < tt.sh_addr + tt.sh_size, (
                                 f"{spec['path']}: {h} (0x{addr:08x}) outside .traptab_tc0"
                             )
                         if spec["start"] == "bsp/tricore-tc4xx/start.s":
@@ -1177,14 +1176,12 @@ _default_exception_handler:
                             assert syms["__HVTAB_CPU0"] != syms["_start"], (
                                 f"{spec['path']}: __HVTAB_CPU0 must not alias _start"
                             )
-                            hv_addrs = {
-                                h: elf["symbols"][h] for h in TRICORE_HV_TRAP_HANDLERS
-                            }
+                            hv_addrs = {h: syms[h] for h in TRICORE_HV_TRAP_HANDLERS}
                             assert len(set(hv_addrs.values())) == len(TRICORE_HV_TRAP_HANDLERS), (
                                 f"{spec['path']}: HV trap class stubs must have unique addresses: {hv_addrs}"
                             )
                             for h, addr in hv_addrs.items():
-                                assert hv["addr"] <= addr < hv["addr"] + hv["size"], (
+                                assert hv.sh_addr <= addr < hv.sh_addr + hv.sh_size, (
                                     f"{spec['path']}: {h} (0x{addr:08x}) outside .hvtab_tc0"
                                 )
                     if spec.get("has_clear_table"):

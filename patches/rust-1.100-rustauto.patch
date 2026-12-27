@@ -1986,7 +1986,7 @@ index 88d9d4205..77c515f4e 100644
          pub use self::unsupported::*;
 diff --git a/library/std/src/sys/pal/rustauto/mod.rs b/library/std/src/sys/pal/rustauto/mod.rs
 new file mode 100644
-index 000000000..cb7477006
+index 000000000..afc4f88db
 --- /dev/null
 +++ b/library/std/src/sys/pal/rustauto/mod.rs
 @@ -0,0 +1,32 @@
@@ -2088,7 +2088,7 @@ index 86d0f3fe4..9808500d6 100644
          pub use unsupported::*;
 diff --git a/library/std/src/sys/stdio/rustauto.rs b/library/std/src/sys/stdio/rustauto.rs
 new file mode 100644
-index 000000000..479b9d91d
+index 000000000..524717ca0
 --- /dev/null
 +++ b/library/std/src/sys/stdio/rustauto.rs
 @@ -0,0 +1,74 @@

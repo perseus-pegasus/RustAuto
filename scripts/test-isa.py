@@ -353,9 +353,18 @@ def verify_rh850(tools: dict[str, str]) -> None:
               "tests/codegen/rh850_p0_abi.ll", "-o", out_o])
         _check_eflags(out_o, ef)
     p0_s = (ROOT / "build/codegen/rh850_p0_abi_g4mh.s").read_text()
-    _check_patterns(p0_s, [r"addi sda_counter, gp, r[0-9]+", r"mov r6, r10", r"mov r3, r29", r"mov r29, r3"],
-                    "rh850_p0_abi_g4mh.s")
-    if re.search(r"00000[0-9a-f]0e", _readelf(["-r", "build/codegen/rh850_p0_abi_g4mh.o"])) is None:
+    _check_patterns(
+        p0_s,
+        [
+            r"ld\.w sda_counter\[gp\], r[0-9]+",
+            r"st\.w r[0-9]+, sda_counter\[gp\]",
+            r"mov r6, r10",
+            r"mov r3, r29",
+            r"mov r29, r3",
+        ],
+        "rh850_p0_abi_g4mh.s",
+    )
+    if re.search(r"00000[0-9a-f]0[ae]", _readelf(["-r", "build/codegen/rh850_p0_abi_g4mh.o"])) is None:
         raise RuntimeError("Missing RH850 SDA relocation in rh850_p0_abi_g4mh.o")
 
     _run([llc, "-mtriple=rh850-unknown-none-eabi", "-mcpu=rh850g4mh", "-filetype=asm",
