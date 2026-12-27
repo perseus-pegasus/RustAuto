@@ -588,8 +588,17 @@ def verify_tricore(tools: dict[str, str]) -> None:
               "tests/codegen/tricore_p0_abi.ll", "-o", out_o])
         _check_eflags(out_o, ef)
     p0_s = (ROOT / "build/codegen/tricore_p0_abi_tc37.s").read_text()
-    _check_patterns(p0_s, [r"lea a2, \[a0\]sda_counter", r"mov\.aa a2, a4", r"mov\.aa a14, a10", r"lea a2, \[a10\]4"],
-                    "tricore_p0_abi_tc37.s")
+    _check_patterns(
+        p0_s,
+        [
+            r"ld\.w d[0-9]+, \[a0\]sda_counter",
+            r"st\.w \[a0\]sda_counter, d[0-9]+",
+            r"mov\.aa a2, a4",
+            r"mov\.aa a14, a10",
+            r"lea a2, \[a10\]4",
+        ],
+        "tricore_p0_abi_tc37.s",
+    )
     _assert_absent(p0_s, r"mov\.aa a10, a14", "tricore_p0_abi_tc37.s")
     if "00000405" not in _readelf(["-r", "build/codegen/tricore_p0_abi_tc37.o"]):
         raise RuntimeError("Missing TriCore SDA relocation 00000405")
