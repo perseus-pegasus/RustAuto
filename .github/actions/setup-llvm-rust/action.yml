@@ -1,5 +1,5 @@
-name: Setup LLVM 22 and Rust 1.100.1
-description: Install pinned LLVM 22 APT toolchain, optional extra APT packages, and Rust 1.100.1 via rustup.
+name: Setup LLVM 22 and Rust 1.101.0
+description: Install pinned LLVM 22 APT toolchain, optional extra APT packages, and Rust 1.101.0 via rustup.
 
 inputs:
   extra-apt-packages:
@@ -10,7 +10,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install LLVM 22 and Rust 1.100.1
+    - name: Install LLVM 22 and Rust 1.101.0
       shell: bash
       env:
         EXTRA_APT_PACKAGES: ${{ inputs.extra-apt-packages }}
@@ -35,5 +35,5 @@ runs:
           binutils python3 \
           "${extra_pkgs[@]}"
         echo "/usr/lib/llvm-22/bin" >> "$GITHUB_PATH"
-        rustup toolchain install 1.100.1 --profile minimal
-        rustup default 1.100.1
+        rustup toolchain install 1.101.0 --profile minimal
+        rustup default 1.101.0

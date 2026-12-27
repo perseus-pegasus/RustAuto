@@ -132,10 +132,10 @@ EOF
   fi
   if (( need_rust != 0 )); then
     cat >&2 <<'EOF'
-  # Rustup & pinned Rust 1.100.1 toolchain:
+  # Rustup & pinned Rust 1.101.0 toolchain:
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
   export PATH="${HOME}/.cargo/bin:${PATH}"
-  rustup toolchain install 1.100.1 --profile minimal && rustup default 1.100.1
+  rustup toolchain install 1.101.0 --profile minimal && rustup default 1.101.0
 EOF
   fi
   exit 1

@@ -33,7 +33,7 @@ index 6b4963ae9..f2b53900c 100644
  }
  
 diff --git a/compiler/rustc_abi/src/extern_abi.rs b/compiler/rustc_abi/src/extern_abi.rs
-index 79cee81d0..6fb1d3da3 100644
+index 91c0bc0b5..57387576d 100644
 --- a/compiler/rustc_abi/src/extern_abi.rs
 +++ b/compiler/rustc_abi/src/extern_abi.rs
 @@ -91,8 +91,14 @@ pub enum ExternAbi {
@@ -86,6 +86,19 @@ index 79cee81d0..6fb1d3da3 100644
              | Self::X86Interrupt => {
                  // See https://godbolt.org/z/Edfjnxxcq. Interrupts cannot be called directly.
                  false
+@@ -403,6 +421,12 @@ pub fn is_fn_trait_compatible(self) -> bool {
+             | ExternAbi::Msp430Interrupt
+             | ExternAbi::RiscvInterruptM
+             | ExternAbi::RiscvInterruptS
++            | ExternAbi::Rh850InterruptEi
++            | ExternAbi::Rh850InterruptEiBank
++            | ExternAbi::Rh850InterruptFe
++            | ExternAbi::TriCoreInterrupt
++            | ExternAbi::TriCoreInterruptHv
++            | ExternAbi::TriCoreInterruptTrap
+             | ExternAbi::X86Interrupt => false,
+         }
+     }
 diff --git a/compiler/rustc_ast_lowering/src/asm.rs b/compiler/rustc_ast_lowering/src/asm.rs
 index 92b3f77ce..33bd56478 100644
 --- a/compiler/rustc_ast_lowering/src/asm.rs
@@ -119,10 +132,10 @@ index be28edcbf..dd69b124e 100644
              abi,
              feature: sym::link_llvm_intrinsics,
 diff --git a/compiler/rustc_codegen_gcc/src/abi.rs b/compiler/rustc_codegen_gcc/src/abi.rs
-index 5b88cebb4..a79904a80 100644
+index 4e910b691..9cea4e15e 100644
 --- a/compiler/rustc_codegen_gcc/src/abi.rs
 +++ b/compiler/rustc_codegen_gcc/src/abi.rs
-@@ -333,6 +333,12 @@ pub fn conv_to_fn_attribute<'gcc>(sess: &Session, conv: CanonAbi) -> Option<FnAt
+@@ -370,6 +370,12 @@ pub fn conv_to_fn_attribute<'gcc>(sess: &Session, conv: CanonAbi) -> Option<FnAt
              InterruptKind::Msp430 => FnAttribute::Msp430Interrupt,
              InterruptKind::RiscvMachine => FnAttribute::RiscvInterrupt("machine"),
              InterruptKind::RiscvSupervisor => FnAttribute::RiscvInterrupt("supervisor"),
@@ -136,10 +149,10 @@ index 5b88cebb4..a79904a80 100644
          },
          CanonAbi::X86(x86_call) => match x86_call {
 diff --git a/compiler/rustc_codegen_llvm/src/abi.rs b/compiler/rustc_codegen_llvm/src/abi.rs
-index e16f34483..2874040f9 100644
+index 6a80d1436..edb66b791 100644
 --- a/compiler/rustc_codegen_llvm/src/abi.rs
 +++ b/compiler/rustc_codegen_llvm/src/abi.rs
-@@ -468,6 +468,24 @@ fn apply_attrs_llfn(
+@@ -476,6 +476,24 @@ fn apply_attrs_llfn(
              CanonAbi::Interrupt(InterruptKind::RiscvSupervisor) => {
                  func_attrs.push(llvm::CreateAttrStringValue(cx.llcx, "interrupt", "supervisor"))
              }
@@ -164,7 +177,7 @@ index e16f34483..2874040f9 100644
              CanonAbi::Arm(ArmCall::CCmseNonSecureEntry) => {
                  func_attrs.push(llvm::CreateAttrString(cx.llcx, "cmse_nonsecure_entry"))
              }
-@@ -819,7 +837,14 @@ pub(crate) fn to_llvm_calling_convention(sess: &Session, abi: CanonAbi) -> llvm:
+@@ -796,7 +814,14 @@ pub(crate) fn to_llvm_calling_convention(sess: &Session, abi: CanonAbi) -> llvm:
              InterruptKind::Avr => llvm::AvrInterrupt,
              InterruptKind::AvrNonBlocking => llvm::AvrNonBlockingInterrupt,
              InterruptKind::Msp430 => llvm::Msp430Intr,
@@ -181,7 +194,7 @@ index e16f34483..2874040f9 100644
          },
          CanonAbi::Arm(arm_call) => match arm_call {
 diff --git a/compiler/rustc_codegen_llvm/src/asm.rs b/compiler/rustc_codegen_llvm/src/asm.rs
-index 218887205..5a33bb287 100644
+index 8083bb239..ee34aadf1 100644
 --- a/compiler/rustc_codegen_llvm/src/asm.rs
 +++ b/compiler/rustc_codegen_llvm/src/asm.rs
 @@ -322,6 +322,7 @@ fn codegen_inline_asm(
@@ -230,15 +243,15 @@ index 218887205..5a33bb287 100644
          Err => unreachable!(),
      }
 diff --git a/compiler/rustc_codegen_llvm/src/va_arg.rs b/compiler/rustc_codegen_llvm/src/va_arg.rs
-index 8408e2eef..d7fd85de8 100644
+index c53091ae1..58b592eef 100644
 --- a/compiler/rustc_codegen_llvm/src/va_arg.rs
 +++ b/compiler/rustc_codegen_llvm/src/va_arg.rs
-@@ -1280,7 +1280,7 @@ pub(super) fn emit_va_arg<'ll, 'tcx>(
+@@ -1308,7 +1308,7 @@ pub(super) fn emit_va_arg<'ll, 'tcx>(
          Arch::Bpf => bug!("bpf does not support c-variadic functions"),
          Arch::SpirV => bug!("spirv does not support c-variadic functions"),
  
--        Arch::Avr | Arch::M68k | Arch::Msp430 => {
-+        Arch::Avr | Arch::M68k | Arch::Msp430 | Arch::Rh850 | Arch::TriCore => {
+-        Arch::Avr | Arch::M68k => {
++        Arch::Avr | Arch::M68k | Arch::Rh850 | Arch::TriCore => {
              std::assert_matches!(stability, CVariadicStatus::Unstable { .. });
  
              // Clang uses the LLVM implementation for these architectures.
@@ -281,10 +294,10 @@ index a565e1fee..1abb9dee9 100644
 +    );
  }
 diff --git a/compiler/rustc_middle/src/ty/layout.rs b/compiler/rustc_middle/src/ty/layout.rs
-index 7952b97e9..c27dd742f 100644
+index ce1c36c54..99a36752c 100644
 --- a/compiler/rustc_middle/src/ty/layout.rs
 +++ b/compiler/rustc_middle/src/ty/layout.rs
-@@ -1336,6 +1336,12 @@ pub fn fn_can_unwind(tcx: TyCtxt<'_>, fn_def_id: Option<DefId>, abi: ExternAbi)
+@@ -1363,6 +1363,12 @@ pub fn fn_can_unwind(tcx: TyCtxt<'_>, fn_def_id: Option<DefId>, abi: ExternAbi)
          | Custom
          | RiscvInterruptM
          | RiscvInterruptS
@@ -298,10 +311,10 @@ index 7952b97e9..c27dd742f 100644
          | Swift
          | LlvmIntrinsic => false,
 diff --git a/compiler/rustc_public/src/abi.rs b/compiler/rustc_public/src/abi.rs
-index 72387fce1..d73b20165 100644
+index 70d48c378..fb63b0450 100644
 --- a/compiler/rustc_public/src/abi.rs
 +++ b/compiler/rustc_public/src/abi.rs
-@@ -645,6 +645,8 @@ pub enum CallConvention {
+@@ -674,6 +674,8 @@ pub enum CallConvention {
      AvrNonBlockingInterrupt,
  
      RiscvInterrupt,
@@ -328,7 +341,7 @@ index 179d969a5..32a48d8a8 100644
      RustTail,
      RustInvalid,
 diff --git a/compiler/rustc_public/src/unstable/convert/internal.rs b/compiler/rustc_public/src/unstable/convert/internal.rs
-index e8a089fd8..4b4f9d282 100644
+index 8fb176bbe..1707917bf 100644
 --- a/compiler/rustc_public/src/unstable/convert/internal.rs
 +++ b/compiler/rustc_public/src/unstable/convert/internal.rs
 @@ -619,6 +619,12 @@ fn internal<'tcx>(
@@ -345,10 +358,10 @@ index e8a089fd8..4b4f9d282 100644
              Abi::RustTail => rustc_abi::ExternAbi::RustTail,
              Abi::Custom => rustc_abi::ExternAbi::Custom,
 diff --git a/compiler/rustc_public/src/unstable/convert/stable/abi.rs b/compiler/rustc_public/src/unstable/convert/stable/abi.rs
-index 1ac0b706e..a23658c88 100644
+index 45f3fa26c..af80a6ff2 100644
 --- a/compiler/rustc_public/src/unstable/convert/stable/abi.rs
 +++ b/compiler/rustc_public/src/unstable/convert/stable/abi.rs
-@@ -141,6 +141,12 @@ fn stable(&self, _: &mut Tables<'_, BridgeTys>, _: &CompilerCtxt<'_, BridgeTys>)
+@@ -142,6 +142,12 @@ fn stable(&self, _: &mut Tables<'_, BridgeTys>, _: &CompilerCtxt<'_, BridgeTys>)
                  InterruptKind::RiscvMachine | InterruptKind::RiscvSupervisor => {
                      CallConvention::RiscvInterrupt
                  }
@@ -362,7 +375,7 @@ index 1ac0b706e..a23658c88 100644
              },
              CanonAbi::X86(x86_call) => match x86_call {
 diff --git a/compiler/rustc_public/src/unstable/convert/stable/ty.rs b/compiler/rustc_public/src/unstable/convert/stable/ty.rs
-index c3eebccb6..104dc05e4 100644
+index 51dd03a25..6a6abd319 100644
 --- a/compiler/rustc_public/src/unstable/convert/stable/ty.rs
 +++ b/compiler/rustc_public/src/unstable/convert/stable/ty.rs
 @@ -1046,6 +1046,12 @@ fn stable(&self, _: &mut Tables<'_, BridgeTys>, _: &CompilerCtxt<'_, BridgeTys>)
@@ -379,10 +392,10 @@ index c3eebccb6..104dc05e4 100644
              ExternAbi::Swift => Abi::Swift,
          }
 diff --git a/compiler/rustc_session/src/config.rs b/compiler/rustc_session/src/config.rs
-index 753a4ed0d..84625c24f 100644
+index b3d30997a..aef4b5dcf 100644
 --- a/compiler/rustc_session/src/config.rs
 +++ b/compiler/rustc_session/src/config.rs
-@@ -167,6 +167,10 @@ pub enum InstrumentCoverage {
+@@ -172,6 +172,10 @@ pub enum InstrumentCoverage {
      No,
      /// `-C instrument-coverage` or `-C instrument-coverage=yes`
      Yes,
@@ -393,7 +406,7 @@ index 753a4ed0d..84625c24f 100644
  }
  
  /// Individual flag values controlled by `-Zcoverage-options`.
-@@ -2800,6 +2804,20 @@ pub fn build_session_options(early_dcx: &mut EarlyDiagCtxt, matches: &getopts::M
+@@ -2874,6 +2878,20 @@ pub fn build_session_options(
      }
  
      if cg.instrument_coverage != InstrumentCoverage::No {
@@ -415,10 +428,10 @@ index 753a4ed0d..84625c24f 100644
              early_dcx.early_fatal(
                  "option `-C instrument-coverage` is not compatible with either `-C profile-use` \
 diff --git a/compiler/rustc_session/src/options.rs b/compiler/rustc_session/src/options.rs
-index 0e0671301..61ccac0c7 100644
+index ef503a627..e7f7a44c3 100644
 --- a/compiler/rustc_session/src/options.rs
 +++ b/compiler/rustc_session/src/options.rs
-@@ -847,7 +847,8 @@ mod desc {
+@@ -896,7 +896,8 @@ mod desc {
      pub(crate) const parse_strip: &str = "either `none`, `debuginfo`, or `symbols`";
      pub(crate) const parse_linker_flavor: &str = ::rustc_target::spec::LinkerFlavorCli::one_of();
      pub(crate) const parse_dump_mono_stats: &str = "`markdown` (default) or `json`";
@@ -428,7 +441,7 @@ index 0e0671301..61ccac0c7 100644
      pub(crate) const parse_coverage_options: &str = "`block` | `branch` | `condition`";
      pub(crate) const parse_codegen_retag_options: &str =
          "either no value or a comma-separated list of settings: `no-precise-im`, `no-precise-pin`";
-@@ -1611,7 +1612,9 @@ pub(crate) fn parse_instrument_coverage(
+@@ -1660,7 +1661,9 @@ pub(crate) fn parse_instrument_coverage(
          // Parse values that have historically been accepted by stable compilers,
          // even though they're currently just aliases for boolean values.
          *slot = match v {
@@ -440,10 +453,10 @@ index 0e0671301..61ccac0c7 100644
              _ => return false,
          };
 diff --git a/compiler/rustc_span/src/symbol.rs b/compiler/rustc_span/src/symbol.rs
-index e62ad4287..d7f182353 100644
+index a7f8e3768..bb0dd719d 100644
 --- a/compiler/rustc_span/src/symbol.rs
 +++ b/compiler/rustc_span/src/symbol.rs
-@@ -1754,6 +1754,7 @@
+@@ -1766,6 +1766,7 @@
          return_address,
          return_position_impl_trait_in_trait,
          return_type_notation,
@@ -451,7 +464,7 @@ index e62ad4287..d7f182353 100644
          right_arrow: "->",
          riscv32,
          riscv64,
-@@ -1789,6 +1790,7 @@
+@@ -1795,6 +1796,7 @@
          rust_out,
          rust_preserve_none_cc,
          rust_tail_cc,
@@ -459,16 +472,16 @@ index e62ad4287..d7f182353 100644
          rustc,
          rustc_abi,
          // FIXME(#82232, #143834): temporary name to mitigate `#[align]` nameres ambiguity
-@@ -2180,6 +2182,7 @@
+@@ -2190,6 +2192,7 @@
          transparent,
          transparent_enums,
          transparent_unions,
 +        tricore,
          trivial_bounds,
          trivial_clone,
-         truncf16,
+         trunc,
 diff --git a/compiler/rustc_target/src/asm/mod.rs b/compiler/rustc_target/src/asm/mod.rs
-index 500010dc4..4587434f9 100644
+index 0d1ca5f85..de241e9b0 100644
 --- a/compiler/rustc_target/src/asm/mod.rs
 +++ b/compiler/rustc_target/src/asm/mod.rs
 @@ -189,10 +189,12 @@ macro_rules! types {
@@ -913,7 +926,7 @@ index 000000000..ccaed0e80
 +    }
 +}
 diff --git a/compiler/rustc_target/src/callconv/mod.rs b/compiler/rustc_target/src/callconv/mod.rs
-index 6be16e8d8..687d237b5 100644
+index 5dbee88b1..5710b1ed7 100644
 --- a/compiler/rustc_target/src/callconv/mod.rs
 +++ b/compiler/rustc_target/src/callconv/mod.rs
 @@ -25,10 +25,12 @@
@@ -929,7 +942,7 @@ index 6be16e8d8..687d237b5 100644
  mod wasm;
  mod x86;
  mod x86_64;
-@@ -799,6 +801,8 @@ pub fn adjust_for_foreign_abi<C>(&mut self, cx: &C, abi: ExternAbi)
+@@ -746,6 +748,8 @@ pub fn adjust_for_foreign_abi<C>(&mut self, cx: &C, abi: ExternAbi)
              Arch::Hexagon => hexagon::compute_abi_info(cx, self),
              Arch::Xtensa => xtensa::compute_abi_info(cx, self),
              Arch::RiscV32 | Arch::RiscV64 => riscv::compute_abi_info(cx, self),
@@ -1128,10 +1141,10 @@ index 41c867bdd..2a703a254 100644
      X86_64,
      Wasm,
 diff --git a/compiler/rustc_target/src/spec/mod.rs b/compiler/rustc_target/src/spec/mod.rs
-index 2d7cd049e..7a6fa48e0 100644
+index ae17e37e2..48744c1cf 100644
 --- a/compiler/rustc_target/src/spec/mod.rs
 +++ b/compiler/rustc_target/src/spec/mod.rs
-@@ -1538,6 +1538,16 @@ fn $module() {
+@@ -1539,6 +1539,16 @@ fn $module() {
      ("thumbv7a-vex-v5", thumbv7a_vex_v5),
  
      ("msp430-none-elf", msp430_none_elf),
@@ -1148,7 +1161,7 @@ index 2d7cd049e..7a6fa48e0 100644
  
      ("aarch64_be-unknown-hermit", aarch64_be_unknown_hermit),
      ("aarch64-unknown-hermit", aarch64_unknown_hermit),
-@@ -1774,12 +1784,14 @@ pub enum Arch {
+@@ -1780,12 +1790,14 @@ pub enum Arch {
          Nvptx64 = "nvptx64",
          PowerPC = "powerpc",
          PowerPC64 = "powerpc64",
@@ -1163,7 +1176,7 @@ index 2d7cd049e..7a6fa48e0 100644
          Wasm32 = "wasm32",
          Wasm64 = "wasm64",
          X86 = "x86",
-@@ -1811,12 +1823,14 @@ pub fn desc_symbol(&self) -> Symbol {
+@@ -1817,12 +1829,14 @@ pub fn desc_symbol(&self) -> Symbol {
              Self::Nvptx64 => sym::nvptx64,
              Self::PowerPC => sym::powerpc,
              Self::PowerPC64 => sym::powerpc64,
@@ -1178,7 +1191,7 @@ index 2d7cd049e..7a6fa48e0 100644
              Self::Wasm32 => sym::wasm32,
              Self::Wasm64 => sym::wasm64,
              Self::X86 => sym::x86,
-@@ -1834,7 +1848,7 @@ pub fn supports_scalable_vectors(&self) -> bool {
+@@ -1840,7 +1854,7 @@ pub fn supports_scalable_vectors(&self) -> bool {
              AArch64 | RiscV32 | RiscV64 => true,
              AmdGpu | Arm | Arm64EC | Avr | Bpf | CSky | Hexagon | LoongArch32 | LoongArch64
              | M68k | Mips | Mips32r6 | Mips64 | Mips64r6 | Msp430 | Nvptx64 | PowerPC
@@ -1187,7 +1200,7 @@ index 2d7cd049e..7a6fa48e0 100644
              | Xtensa | Other(_) => false,
          }
      }
-@@ -1877,6 +1891,7 @@ pub enum Os {
+@@ -1885,6 +1899,7 @@ pub enum Os {
          Qurt = "qurt",
          Redox = "redox",
          Rtems = "rtems",
@@ -1195,7 +1208,7 @@ index 2d7cd049e..7a6fa48e0 100644
          Solaris = "solaris",
          SolidAsp3 = "solid_asp3",
          TeeOs = "teeos",
-@@ -1994,6 +2009,8 @@ pub enum LlvmAbi {
+@@ -2002,6 +2017,8 @@ pub enum LlvmAbi {
          ElfV2 = "elfv2",
          // AArch64
          Pauthtest = "pauthtest",
@@ -1204,7 +1217,7 @@ index 2d7cd049e..7a6fa48e0 100644
  
          Unspecified = "",
      }
-@@ -2116,7 +2133,7 @@ pub fn supports_c_variadic_definitions(&self) -> CVariadicStatus {
+@@ -2124,7 +2141,7 @@ pub fn supports_c_variadic_definitions(&self) -> CVariadicStatus {
              // - Check that calling c-variadic functions defined in Rust can be called from C.
              // For most targets `tests/run-make/c-link-to-rust-va-list-fn` can be used here.
              // For no_std targets a manual setup may be needed.
@@ -1213,7 +1226,7 @@ index 2d7cd049e..7a6fa48e0 100644
                  CVariadicStatus::Unstable { feature: sym::c_variadic_experimental_arch }
              }
  
-@@ -3083,7 +3100,9 @@ pub fn object_architecture(
+@@ -3091,7 +3108,9 @@ pub fn object_architecture(
              Arch::Arm64EC => (Architecture::Aarch64, Some(object::SubArchitecture::Arm64EC)),
              Arch::AmdGpu
              | Arch::Nvptx64
@@ -1712,10 +1725,10 @@ index 000000000..f9994a87d
 +    }
 +}
 diff --git a/compiler/rustc_target/src/target_features.rs b/compiler/rustc_target/src/target_features.rs
-index e8970ea57..9848410b8 100644
+index 765512eb0..1ed4a4a77 100644
 --- a/compiler/rustc_target/src/target_features.rs
 +++ b/compiler/rustc_target/src/target_features.rs
-@@ -1057,6 +1057,28 @@ pub fn toggle_allowed(&self) -> Result<(), &'static str> {
+@@ -1103,6 +1103,28 @@ pub fn toggle_allowed(&self) -> Result<(), &'static str> {
      ("miscsr", Unstable(sym::xtensa_target_feature), &[]),
  ];
  
@@ -1744,16 +1757,16 @@ index e8970ea57..9848410b8 100644
  /// When rustdoc is running, provide a list of all known features so that all their respective
  /// primitives may be documented.
  ///
-@@ -1080,6 +1102,8 @@ pub fn all_rust_features() -> impl Iterator<Item = (&'static str, Stability)> {
-         .chain(SPARC_FEATURES)
-         .chain(M68K_FEATURES)
-         .chain(AVR_FEATURES)
-+        .chain(RH850_FEATURES)
-+        .chain(TRICORE_FEATURES)
-         .cloned()
-         .map(|(f, s, _)| (f, s))
- }
-@@ -1112,6 +1136,8 @@ macro_rules! check_arch_feats {
+@@ -1126,6 +1148,8 @@ pub fn all_rust_features() -> impl Iterator<Item = (&'static str, Stability)> {
+         SPARC_FEATURES,
+         M68K_FEATURES,
+         AVR_FEATURES,
++        RH850_FEATURES,
++        TRICORE_FEATURES,
+     ]
+     .into_iter()
+     .flatten()
+@@ -1160,6 +1184,8 @@ macro_rules! check_arch_feats {
      check_arch_feats!("sparc", SPARC_FEATURES);
      check_arch_feats!("m68k", M68K_FEATURES);
      check_arch_feats!("avr", AVR_FEATURES);
@@ -1762,7 +1775,7 @@ index e8970ea57..9848410b8 100644
      arches.sort();
      arches.dedup();
      arches
-@@ -1166,6 +1192,8 @@ macro_rules! check_arch_feats {
+@@ -1214,6 +1240,8 @@ macro_rules! check_arch_feats {
      &[(128, "vdspv1")];
  const LOONGARCH_FEATURES_FOR_CORRECT_FIXED_LENGTH_VECTOR_ABI: &'static [(u64, &'static str)] =
      &[(128, "lsx"), (256, "lasx")];
@@ -1771,7 +1784,7 @@ index e8970ea57..9848410b8 100644
  
  #[derive(Copy, Clone, Debug)]
  pub struct FeatureConstraints {
-@@ -1195,6 +1223,8 @@ pub fn rust_target_features(&self) -> &'static [(&'static str, Stability, Implie
+@@ -1243,6 +1271,8 @@ pub fn rust_target_features(&self) -> &'static [(&'static str, Stability, Implie
              Arch::M68k => M68K_FEATURES,
              Arch::Avr => AVR_FEATURES,
              Arch::Xtensa => XTENSA_FEATURES,
@@ -1780,7 +1793,7 @@ index e8970ea57..9848410b8 100644
              Arch::AmdGpu | Arch::Msp430 | Arch::SpirV | Arch::Other(_) => &[],
          }
      }
-@@ -1231,7 +1261,8 @@ pub fn features_for_correct_fixed_length_vector_abi(&self) -> &'static [(u64, &'
+@@ -1279,7 +1309,8 @@ pub fn features_for_correct_fixed_length_vector_abi(&self) -> &'static [(u64, &'
              Arch::CSky => CSKY_FEATURES_FOR_CORRECT_FIXED_LENGTH_VECTOR_ABI,
              // FIXME: for some tier3 targets, we are overly cautious and always give warnings
              // when passing args in vector registers.
@@ -1945,7 +1958,7 @@ index b14160cf4..b2bc744f0 100644
  pub mod os {
      pub const FAMILY: &str = "";
 diff --git a/library/std/src/sys/exit.rs b/library/std/src/sys/exit.rs
-index b9ebe2d97..d56a4e9b6 100644
+index 51f8f2219..d745bbc79 100644
 --- a/library/std/src/sys/exit.rs
 +++ b/library/std/src/sys/exit.rs
 @@ -145,6 +145,7 @@ pub fn exit(code: i32) -> ! {
@@ -1955,7 +1968,7 @@ index b9ebe2d97..d56a4e9b6 100644
 +        target_os = "rustauto" => unsafe { crate::sys::pal::_Exit(code as crate::ffi::c_int) },
          _ => {
              let _ = code;
-             crate::intrinsics::abort()
+             crate::intrinsics::abort_immediate()
 diff --git a/library/std/src/sys/io/error/mod.rs b/library/std/src/sys/io/error/mod.rs
 index a56030f17..c0d951b77 100644
 --- a/library/std/src/sys/io/error/mod.rs
@@ -2040,7 +2053,7 @@ index b2fa38293..752c5c36a 100644
  // https://github.com/gcc-mirror/gcc/blob/master/libstdc++-v3/libsupc++/eh_personality.cc
  // https://github.com/gcc-mirror/gcc/blob/trunk/libgcc/unwind-c.c
 diff --git a/library/std/src/sys/personality/mod.rs b/library/std/src/sys/personality/mod.rs
-index 31bd457ad..ea9a6b77c 100644
+index be79643bd..749fdebb5 100644
 --- a/library/std/src/sys/personality/mod.rs
 +++ b/library/std/src/sys/personality/mod.rs
 @@ -32,6 +32,7 @@ fn rust_eh_personality() {
@@ -2052,10 +2065,10 @@ index 31bd457ad..ea9a6b77c 100644
          mod gcc;
      }
 diff --git a/library/std/src/sys/random/mod.rs b/library/std/src/sys/random/mod.rs
-index bc3dd5017..92ade84a9 100644
+index 23f6ce8d2..3b3899531 100644
 --- a/library/std/src/sys/random/mod.rs
 +++ b/library/std/src/sys/random/mod.rs
-@@ -102,6 +102,7 @@
+@@ -98,6 +98,7 @@
          target_os = "xous",
          target_os = "vexos",
          target_os = "l4re",
@@ -2063,7 +2076,7 @@ index bc3dd5017..92ade84a9 100644
      ) => {
          // FIXME: finally remove std support for wasm32-unknown-unknown
          // FIXME: add random data generation to xous
-@@ -119,6 +120,7 @@
+@@ -115,6 +116,7 @@
      target_os = "xous",
      target_os = "vexos",
      target_os = "l4re",
@@ -2553,23 +2566,27 @@ index 000000000..f6feafd61
 +#[inline]
 +pub unsafe fn destroy(_key: Key) {}
 diff --git a/library/std/src/sys/thread_local/mod.rs b/library/std/src/sys/thread_local/mod.rs
-index f86d25e38..892e4f95a 100644
+index 1c137e52d..89b9c68bd 100644
 --- a/library/std/src/sys/thread_local/mod.rs
 +++ b/library/std/src/sys/thread_local/mod.rs
-@@ -131,6 +131,12 @@ pub(crate) fn enable() {
-             // itself when the time comes.
-             pub(crate) fn enable() {}
+@@ -143,6 +143,16 @@ pub(crate) fn enable() {}
+             #[cfg(not(target_thread_local))]
+             pub(crate) use retained::{LOCAL_POINTER_NEEDS_DTOR, cleanup_pending};
          }
 +        target_os = "rustauto" => {
 +            pub(crate) fn enable() {
 +                #[allow(unused)]
 +                use crate::rt::thread_cleanup;
 +            }
++            #[cfg(not(target_thread_local))]
++            mod retained;
++            #[cfg(not(target_thread_local))]
++            pub(crate) use retained::{LOCAL_POINTER_NEEDS_DTOR, cleanup_pending};
 +        }
          target_os = "solid_asp3" => {
              mod solid;
              pub(crate) use solid::enable;
-@@ -199,6 +205,13 @@ pub(crate) mod key {
+@@ -213,6 +223,13 @@ pub(crate) mod key {
              use moto_rt::tls::{create, destroy};
              pub(super) use racy::LazyKey;
          }

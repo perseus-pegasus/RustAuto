@@ -574,12 +574,12 @@ fn check_targets_dir(repo_root: &Path, errors: &mut Vec<ParityError>) {
 }
 
 fn check_rustc_patch(repo_root: &Path, errors: &mut Vec<ParityError>) {
-    let patch_path = repo_root.join("patches/rust-1.100-rustauto.patch");
+    let patch_path = repo_root.join("patches/rust-1.101-rustauto.patch");
     let raw = match fs::read_to_string(&patch_path) {
         Ok(s) => s,
         Err(e) => {
             errors.push(ParityError {
-                source: "patches/rust-1.100-rustauto.patch".to_string(),
+                source: "patches/rust-1.101-rustauto.patch".to_string(),
                 target: "*".to_string(),
                 message: format!("failed to read patch file: {e}"),
             });
@@ -598,7 +598,7 @@ pub fn check_rustc_patch_str(raw: &str, errors: &mut Vec<ParityError>) {
         );
         let Some(body) = extract_patch_added_file(raw, &spec_file) else {
             errors.push(ParityError {
-                source: "patches/rust-1.100-rustauto.patch".to_string(),
+                source: "patches/rust-1.101-rustauto.patch".to_string(),
                 target: target.triple.to_string(),
                 message: format!("missing target definition file '{spec_file}' in patch"),
             });
@@ -671,7 +671,7 @@ pub fn check_rustc_patch_str(raw: &str, errors: &mut Vec<ParityError>) {
         for (field, snippet) in required_snippets {
             if !body.contains(&snippet) {
                 errors.push(ParityError {
-                    source: format!("patches/rust-1.100-rustauto.patch ({spec_file})"),
+                    source: format!("patches/rust-1.101-rustauto.patch ({spec_file})"),
                     target: target.triple.to_string(),
                     message: format!("field '{field}' does not match expected '{snippet}'"),
                 });
@@ -682,7 +682,7 @@ pub fn check_rustc_patch_str(raw: &str, errors: &mut Vec<ParityError>) {
             let expected_abi = "llvm_abiname: LlvmAbi::Ccrh";
             if !body.contains(expected_abi) {
                 errors.push(ParityError {
-                    source: format!("patches/rust-1.100-rustauto.patch ({spec_file})"),
+                    source: format!("patches/rust-1.101-rustauto.patch ({spec_file})"),
                     target: target.triple.to_string(),
                     message: format!(
                         "field 'llvm_abiname' does not match expected '{expected_abi}'"
@@ -694,7 +694,7 @@ pub fn check_rustc_patch_str(raw: &str, errors: &mut Vec<ParityError>) {
         if !target.post_link_args.is_empty() {
             if !body.contains("post_link_args: TargetOptions::link_args(") {
                 errors.push(ParityError {
-                    source: format!("patches/rust-1.100-rustauto.patch ({spec_file})"),
+                    source: format!("patches/rust-1.101-rustauto.patch ({spec_file})"),
                     target: target.triple.to_string(),
                     message: "missing expected 'post_link_args: TargetOptions::link_args('"
                         .to_string(),
@@ -704,7 +704,7 @@ pub fn check_rustc_patch_str(raw: &str, errors: &mut Vec<ParityError>) {
                     let quoted = format!("\"{arg}\"");
                     if !body.contains(&quoted) {
                         errors.push(ParityError {
-                            source: format!("patches/rust-1.100-rustauto.patch ({spec_file})"),
+                            source: format!("patches/rust-1.101-rustauto.patch ({spec_file})"),
                             target: target.triple.to_string(),
                             message: format!("post_link_args missing expected argument {quoted}"),
                         });
@@ -717,7 +717,7 @@ pub fn check_rustc_patch_str(raw: &str, errors: &mut Vec<ParityError>) {
             "rustauto" => {
                 if !body.contains("os: Os::RustAuto") {
                     errors.push(ParityError {
-                        source: format!("patches/rust-1.100-rustauto.patch ({spec_file})"),
+                        source: format!("patches/rust-1.101-rustauto.patch ({spec_file})"),
                         target: target.triple.to_string(),
                         message: "expected 'os: Os::RustAuto' for rustauto target".to_string(),
                     });
@@ -725,7 +725,7 @@ pub fn check_rustc_patch_str(raw: &str, errors: &mut Vec<ParityError>) {
             }
             "none" if body.contains("os: Os::RustAuto") => {
                 errors.push(ParityError {
-                    source: format!("patches/rust-1.100-rustauto.patch ({spec_file})"),
+                    source: format!("patches/rust-1.101-rustauto.patch ({spec_file})"),
                     target: target.triple.to_string(),
                     message: "unexpected 'os: Os::RustAuto' on bare-metal none target".to_string(),
                 });

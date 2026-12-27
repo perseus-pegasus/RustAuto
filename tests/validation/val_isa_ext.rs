@@ -4,7 +4,7 @@
 #![feature(core_intrinsics)]
 
 use core::hint::black_box;
-use core::intrinsics::{fabs, fmaf32, sqrtf32};
+use core::intrinsics::{fabs, fma, sqrt};
 use core::panic::PanicInfo;
 use rustauto_atomic64::{AtomicI64, AtomicU64, Ordering};
 
@@ -29,10 +29,10 @@ pub extern "C" fn rust_main() -> u32 {
     acc = acc.wrapping_add(ud.wrapping_add(ur)); // +16 -> 100
 
     // 2. Hardware f32 FMA (madd.f / fmaf.s) and fabs/fneg/sqrt
-    let fma_v = fmaf32(black_box(2.0f32), black_box(3.0f32), black_box(4.0f32)); // 10.0
+    let fma_v = fma(black_box(2.0f32), black_box(3.0f32), black_box(4.0f32)); // 10.0
     let abs_v = fabs(black_box(-5.25f32)); // 5.25
     let neg_v = black_box(-black_box(-7.5f32)); // 7.5
-    let sqrt_v = sqrtf32(black_box(16.0f32)); // 4.0
+    let sqrt_v = sqrt(black_box(16.0f32)); // 4.0
     let f_sum = (fma_v + abs_v + neg_v + sqrt_v) as u32; // 26
     acc = acc.wrapping_add(f_sum); // +26 -> 126
 

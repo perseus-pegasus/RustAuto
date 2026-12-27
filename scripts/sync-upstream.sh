@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 UPSTREAM_DIR="${ROOT_DIR}/upstream"
 
 LLVM_TAG="${LLVM_TAG:-llvmorg-22.1.8}"
-RUST_TAG="${RUST_TAG:-1.100.1}"
+RUST_TAG="${RUST_TAG:-1.101.0}"
 
 usage() {
   cat <<EOF
@@ -21,7 +21,7 @@ Options:
 
 Environment variables:
   LLVM_TAG     Upstream llvm-project git tag (default: llvmorg-22.1.8)
-  RUST_TAG     Upstream rust git tag (default: 1.100.1)
+  RUST_TAG     Upstream rust git tag (default: 1.101.0)
 EOF
 }
 
@@ -112,7 +112,7 @@ apply_patch_strict() {
 }
 
 apply_patch_strict "${UPSTREAM_DIR}/llvm-project" "${ROOT_DIR}/patches/llvm-22-rustauto.patch" "patches/llvm-22-rustauto.patch"
-apply_patch_strict "${UPSTREAM_DIR}/rust" "${ROOT_DIR}/patches/rust-1.100-rustauto.patch" "patches/rust-1.100-rustauto.patch"
+apply_patch_strict "${UPSTREAM_DIR}/rust" "${ROOT_DIR}/patches/rust-1.101-rustauto.patch" "patches/rust-1.101-rustauto.patch"
 
 ln -sfn "${ROOT_DIR}/llvm-targets/TriCore" "${UPSTREAM_DIR}/llvm-project/llvm/lib/Target/TriCore"
 ln -sfn "${ROOT_DIR}/llvm-targets/RH850"   "${UPSTREAM_DIR}/llvm-project/llvm/lib/Target/RH850"

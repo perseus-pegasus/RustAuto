@@ -318,7 +318,7 @@ rustauto-safety-check <rustc|clang|clang++> <compiler-args...>
 | :--- | :--- |
 | `--check-specs` | Verify `targets/*.json` specs against the `rustc` target patch |
 | `--targets-dir <dir>` | Target spec directory for `--check-specs` (default: `targets`) |
-| `--patch <path>` | `rustc` patch file for `--check-specs` (default: `patches/rust-1.100-rustauto.patch`) |
+| `--patch <path>` | `rustc` patch file for `--check-specs` (default: `patches/rust-1.101-rustauto.patch`) |
 | `-h`, `--help` | Print help message and exit `0` |
 | `-V`, `--version` | Print version information and exit `0` |
 

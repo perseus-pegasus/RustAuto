@@ -1,6 +1,6 @@
 # RustAuto Compiler Architecture
 
-RustAuto pairs an upstream-aligned `rustc` frontend (`1.100.1`) and **Clang / Clang++ 22** (standalone C11/C++17 with `lib/clang-runtimes/multilib.yaml`) with out-of-tree **LLVM 22** (`llvmorg-22.1.8`) target backends for **Infineon TriCore** (`TC1.6.2` / `TC1.8`) and **Renesas RH850** (`G3M` / `G3KH` / `G4MH`).
+RustAuto pairs an upstream-aligned `rustc` frontend (`1.101.0`) and **Clang / Clang++ 22** (standalone C11/C++17 with `lib/clang-runtimes/multilib.yaml`) with out-of-tree **LLVM 22** (`llvmorg-22.1.8`) target backends for **Infineon TriCore** (`TC1.6.2` / `TC1.8`) and **Renesas RH850** (`G3M` / `G3KH` / `G4MH`).
 
 ## 1. End-to-End Compilation Pipeline
 
@@ -9,7 +9,7 @@ RustAuto pairs an upstream-aligned `rustc` frontend (`1.100.1`) and **Clang / Cl
   C11 / C++17 Source (.c / .cpp) + multilib (libc / libm / libc++ / compiler-rt)
           │
           ▼
-    rustc 1.100.1 (6 target JSONs in targets/, 10 staged targets)  |  clang / clang++ 22 (5-ISA multilib.yaml)
+    rustc 1.101.0 (6 target JSONs in targets/, 10 staged targets)  |  clang / clang++ 22 (5-ISA multilib.yaml)
     • 6 no_std (4 *-unknown-none-eabi + 2 *-unknown-none-ccrh, panic=abort, static) + 4 std *-unknown-rustauto-eabi (panic=unwind)
           │
           ▼  LLVM IR / Bitcode (-flto, -flto=thin, -C linker-plugin-lto)

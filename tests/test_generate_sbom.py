@@ -74,7 +74,7 @@ class TestGenerateSbom(unittest.TestCase):
             self.assertEqual(pkgs["llvm-project"]["licenseDeclared"], "Apache-2.0 WITH LLVM-exception")
 
             self.assertIn("rust", pkgs)
-            self.assertEqual(pkgs["rust"]["versionInfo"], "1.100.1")
+            self.assertEqual(pkgs["rust"]["versionInfo"], "1.101.0")
             self.assertEqual(pkgs["rust"]["licenseDeclared"], "Apache-2.0 OR MIT")
 
             cargo_data = tomllib.loads((ROOT_DIR / "Cargo.toml").read_text(encoding="utf-8"))

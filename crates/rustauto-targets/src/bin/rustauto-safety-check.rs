@@ -37,7 +37,7 @@ Usage:
 Options:
   --check-specs             Verify targets/*.json specs against the rustc patch
   --targets-dir <dir>       Target spec directory for --check-specs (default: targets)
-  --patch <path>            rustc patch file for --check-specs (default: patches/rust-1.100-rustauto.patch)
+  --patch <path>            rustc patch file for --check-specs (default: patches/rust-1.101-rustauto.patch)
   -h, --help                Print this help message and exit 0
   -V, --version             Print version information and exit 0
 
@@ -52,7 +52,7 @@ Environment variables (RUSTC_WRAPPER / CMAKE_*_COMPILER_LAUNCHER mode):
 
 fn parse_check_specs_args(args: &[String]) -> Result<CliAction, String> {
     let mut targets_dir = PathBuf::from("targets");
-    let mut patch_path = PathBuf::from("patches/rust-1.100-rustauto.patch");
+    let mut patch_path = PathBuf::from("patches/rust-1.101-rustauto.patch");
     let mut parser = ArgParser::new(args);
 
     while let Some(token) = parser.next_token() {

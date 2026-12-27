@@ -9,7 +9,7 @@ This guide documents how to run every RustAuto CI check group locally—includin
   ```bash
   pre-commit install
   ```
-  Required Rust components for local linting (matching CI toolchain `1.100.1`):
+  Required Rust components for local linting (matching CI toolchain `1.101.0`):
   ```bash
   rustup component add rustfmt clippy
   ```
@@ -18,8 +18,8 @@ This guide documents how to run every RustAuto CI check group locally—includin
   - `shellcheck` (`shellcheck-py==0.11.0.1` or system `shellcheck`)
   - `pyyaml` (`pyyaml==6.0.2`, required by `scripts/check-hygiene.py`)
   - `pre-commit`
-- **Host verification (`make all`)**: LLVM 22 (`llvm-tblgen-22`, `llvm-dwarfdump-22`), `binutils`, `qemu-system-misc` (`qemu-system-tricore`), `gdb-multiarch`, `cmake`, `python3`, and Rust `1.100.1`.
-- **Full compiler & validation suites**: Require pinned upstream LLVM 22.1.8 and Rust 1.100.1 sources (~40+ GiB free disk space):
+- **Host verification (`make all`)**: LLVM 22 (`llvm-tblgen-22`, `llvm-dwarfdump-22`), `binutils`, `qemu-system-misc` (`qemu-system-tricore`), `gdb-multiarch`, `cmake`, `python3`, and Rust `1.101.0`.
+- **Full compiler & validation suites**: Require pinned upstream LLVM 22.1.8 and Rust 1.101.0 sources (~40+ GiB free disk space):
   ```bash
   bash scripts/sync-upstream.sh --confirm
   ```

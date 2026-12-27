@@ -151,10 +151,15 @@ test-opt-size: test-link test-fpu ## Verify code-size compression (-Oz) & schedu
 		$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) -g -C opt-level=$$opt -C link-arg=-Tbsp/tricore-tc3xx/qemu-testboard.x -C link-arg=build/bsp/tricore_start_qemu.o tests/rustc/tricore_exec_smoke.rs -o build/rustc/tricore_exec_o$$opt.elf; \
 		$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) --emit=obj -C opt-level=$$opt tests/rustc/nostd_core_smoke.rs -o build/rustc/nostd_o$$opt.tricore.o; \
 		$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) --emit=obj -C opt-level=$$opt tests/rustc/nostd_core_smoke.rs -o build/rustc/nostd_o$$opt.rh850.o; \
+		$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) --emit=obj -C opt-level=$$opt tests/validation/val_coremark_bench.rs -o build/rustc/coremark_o$$opt.tricore.o; \
+		$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) --emit=obj -C opt-level=$$opt tests/validation/val_coremark_bench.rs -o build/rustc/coremark_o$$opt.rh850.o; \
 	done
 	readelf -h build/rustc/tricore_exec_oz.elf | grep -q "Siemens Tricore"
-	python3 scripts/elf32_util.py check-size build/rustc/nostd_oz.tricore.o build/rustc/nostd_o2.tricore.o --max-small 176 --label "opt-size TriCore"
-	python3 scripts/elf32_util.py check-size build/rustc/nostd_oz.rh850.o build/rustc/nostd_o2.rh850.o --max-small 152 --label "opt-size RH850"
+	python3 scripts/elf32_util.py check-size build/rustc/tricore_exec_oz.elf build/rustc/tricore_exec_o2.elf --max-small 512 --label "opt-size TriCore exec"
+	python3 scripts/elf32_util.py check-size build/rustc/coremark_oz.tricore.o build/rustc/coremark_o2.tricore.o --max-small 1100 --label "opt-size TriCore CoreMark"
+	python3 scripts/elf32_util.py check-size build/rustc/coremark_oz.rh850.o build/rustc/coremark_o2.rh850.o --max-small 960 --label "opt-size RH850 CoreMark"
+	python3 scripts/elf32_util.py check-size build/rustc/nostd_oz.tricore.o build/rustc/nostd_oz.tricore.o --max-small 176 --label "opt-size TriCore nostd budget"
+	python3 scripts/elf32_util.py check-size build/rustc/nostd_oz.rh850.o build/rustc/nostd_oz.rh850.o --max-small 152 --label "opt-size RH850 nostd budget"
 	$(LLVM_OBJDUMP) -d --mcpu=rh850g4mh build/rustc/fpu_smoke.rh850.o > build/rustc/fpu_smoke.rh850.dis
 	$(call CHECK_DISASM,build/rustc/fpu_smoke.rh850.dis,rh850 fpu_smoke,"cmpf\.s" "trfsr" "trncf\.suw" "cvtf\.uws")
 	$(LLVM_OBJDUMP) -d --mcpu=rh850g4mh build/rustc/rh850_exec_smoke.elf > build/rustc/rh850_exec_smoke.dis

@@ -4,7 +4,7 @@
 #![feature(core_intrinsics)]
 
 use core::hint::black_box;
-use core::intrinsics::{fabs, fmaf32, sqrtf64};
+use core::intrinsics::{fabs, fma, sqrt};
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicU16, AtomicU8, Ordering};
 
@@ -67,7 +67,7 @@ pub extern "C" fn rh850_5c_fpu64(
     let b = black_box(x) - black_box(y);
     let c = a * b;
     let d = c / (fabs(black_box(y)) + 1.0);
-    let sq = sqrtf64(fabs(black_box(-d)));
+    let sq = sqrt(fabs(black_box(-d)));
     let mn = sq.min(black_box(x));
     let mx = mn.max(black_box(y));
     let from_s = black_box(s) as f64;
@@ -87,7 +87,7 @@ pub extern "C" fn rh850_5c_fpu64(
 pub extern "C" fn rh850_5c_fpu32_ext(a: f32, b: f32, c: f32) -> f32 {
     let mn = black_box(a).min(black_box(b));
     let mx = black_box(b).max(black_box(c));
-    let fms = fmaf32(black_box(a), black_box(b), -black_box(c));
+    let fms = fma(black_box(a), black_box(b), -black_box(c));
     let sel = if black_box(a) < black_box(c) { mn } else { mx };
     let t = sel as i32;
     sel + fms + (t as f32)

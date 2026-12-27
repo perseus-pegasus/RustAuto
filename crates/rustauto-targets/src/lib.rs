@@ -2699,7 +2699,7 @@ mod tests {
     fn repo_patch_path() -> PathBuf {
         repo_root()
             .join("patches")
-            .join("rust-1.100-rustauto.patch")
+            .join("rust-1.101-rustauto.patch")
     }
 
     #[test]

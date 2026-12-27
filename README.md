@@ -5,7 +5,7 @@
 **Bare-metal Rust (`rustc`), C11 (`clang`), & C++17 (`clang++`) compiler toolchain for Infineon AURIX TriCore & Renesas RH850**
 
 [![CI](https://github.com/sungdomo/RustAuto/actions/workflows/rustauto-ci.yml/badge.svg)](https://github.com/sungdomo/RustAuto/actions/workflows/rustauto-ci.yml)
-![rustc 1.100.1](https://img.shields.io/badge/rustc-1.100.1-orange?logo=rust)
+![rustc 1.101.0](https://img.shields.io/badge/rustc-1.101.0-orange?logo=rust)
 ![LLVM 22.1.8](https://img.shields.io/badge/LLVM-22.1.8-262D3A?logo=llvm)
 ![Targets](https://img.shields.io/badge/Targets-TriCore%20%7C%20RH850-0A66C2)
 ![Safety](https://img.shields.io/badge/no__std-ISO%2026262--8-2EA043)
@@ -18,7 +18,7 @@
 
 ## Overview
 
-**RustAuto** pairs `rustc 1.100.1` with out-of-tree **LLVM 22 (`llvmorg-22.1.8`)** target backends—including MC direct ELF32/DWARF emission, assemblers, LLD target support, and native `llvm-objdump` disassemblers—for `no_std` safety-critical automotive firmware.
+**RustAuto** pairs `rustc 1.101.0` with out-of-tree **LLVM 22 (`llvmorg-22.1.8`)** target backends—including MC direct ELF32/DWARF emission, assemblers, LLD target support, and native `llvm-objdump` disassemblers—for `no_std` safety-critical automotive firmware.
 
 - **Two Automotive Families, Six `#![no_std]` Targets (Ten Total)**: Infineon **AURIX TriCore** (`TC1.6.2`, `TC1.8`) and Renesas **RH850** (`G3M`/`G3KH`, `G4MH` in default ELF-EABI and opt-in native CC-RH `-mabi=ccrh` modes), plus four companion `std` targets.
 - **Commercial Compiler & Linker Parity**: Full EABI lowering (`byval` aggregates, large `sret`, stack-only varargs, dynamic `alloca` with FP), Small Data Area (`.sdata`/`.sbss`), `BranchRelaxation`, architecture ELF `e_flags`, and LLD long-branch thunks (`TriCoreLongThunk` / `RH850LongThunk`).
@@ -28,7 +28,7 @@
 
 ```mermaid
 flowchart LR
-  RS["Rust no_std Source"] --> RUSTC["rustc 1.100.1 (stage1)"]
+  RS["Rust no_std Source"] --> RUSTC["rustc 1.101.0 (stage1)"]
   CC["C11 / C++17 Source"] --> CLANG["clang / clang++ 22 (multilib.yaml)"]
   RUSTC --> LLVM["LLVM 22 (TriCore / RH850)"]
   CLANG --> LLVM
@@ -149,7 +149,7 @@ make all                  # Check host tools (LLVM 22 + rustup), verify TableGen
 
 ### 2. Upstream Sync
 
-Upstream `llvm-project` (`llvmorg-22.1.8`) and `rust-lang/rust` (`1.100.1`) are not vendored in this repository (~40+ GiB free disk required):
+Upstream `llvm-project` (`llvmorg-22.1.8`) and `rust-lang/rust` (`1.101.0`) are not vendored in this repository (~40+ GiB free disk required):
 
 ```bash
 ./scripts/sync-upstream.sh            # Dry-run: prints clone, patch, and symlink plan
@@ -223,7 +223,7 @@ RustAuto/
 │   ├── rh850-g4mh-unknown-none-eabi.json
 │   ├── rh850-g3m-unknown-none-ccrh.json
 │   └── rh850-g4mh-unknown-none-ccrh.json
-├── patches/                    # Upstream patches for LLVM 22.1.8 and rustc 1.100.1
+├── patches/                    # Upstream patches for LLVM 22.1.8 and rustc 1.101.0
 ├── llvm-targets/
 │   ├── TriCore/                # LLVM 22 TriCore backend (ISel, MC, AsmParser, Disassembler)
 │   └── RH850/                  # LLVM 22 RH850 backend (ISel, MC, AsmParser, Disassembler)

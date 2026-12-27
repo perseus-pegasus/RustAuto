@@ -256,7 +256,7 @@ fn rustauto_safety_check_check_specs_help_and_equals_flags() {
     let patch_arg = format!(
         "--patch={}",
         root.join("patches")
-            .join("rust-1.100-rustauto.patch")
+            .join("rust-1.101-rustauto.patch")
             .display()
     );
     let out_ok = Command::new(safety_check_bin())

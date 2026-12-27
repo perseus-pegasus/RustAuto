@@ -322,7 +322,7 @@ echo "[test-release-tarball] Running clean-room CLI and helper script smoke chec
   "${INSTALL_PREFIX}/bin/rustauto-safety-check" --version >/dev/null
   "${INSTALL_PREFIX}/bin/rustauto-safety-check" --check-specs \
     --targets-dir "${PKG_DIR}/targets" \
-    --patch "${PKG_DIR}/patches/rust-1.100-rustauto.patch" >/dev/null
+    --patch "${PKG_DIR}/patches/rust-1.101-rustauto.patch" >/dev/null
   "${INSTALL_PREFIX}/bin/rustauto-stack-analyzer" --help >/dev/null
   "${INSTALL_PREFIX}/bin/rustauto-stack-analyzer" --version >/dev/null
   "${INSTALL_PREFIX}/bin/cargo-rustauto-cov" --help >/dev/null

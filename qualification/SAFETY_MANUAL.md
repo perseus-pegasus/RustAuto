@@ -4,7 +4,7 @@ This Safety Manual defines the verified toolchain configuration, mandatory compi
 
 ## 1. Qualified Toolchain Baseline
 
-- **Frontend / Compiler Driver**: `rustc` pinned to upstream tag `1.100.1` (staged with `patches/rust-1.100-rustauto.patch`).
+- **Frontend / Compiler Driver**: `rustc` pinned to upstream tag `1.101.0` (staged with `patches/rust-1.101-rustauto.patch`).
 - **Backend / Code Generator**: LLVM `llvmorg-22.1.8` with out-of-tree `TriCore` and `RH850` backends (`llvm-targets/TriCore`, `llvm-targets/RH850`).
 - **Linker**: Upstream LLD (`LLD 22.1.8`, installed as `rust-lld`) with TriCore (`EM_TRICORE = 44`, `EF_TRICORE_*`, `R_TRICORE_24REL` long-branch thunks, Infineon/GNU-aligned `R_TRICORE_16SM=5`/`16SB=48`/`HI=6`/`LO=7`/`LO2=8`/`18ABS=9`/`15REL=11`/`16OFF=19`/`8ABS=20`/`16ABS=21`/`RELAX=82`, RustAuto-only `16S2=83`/`16S3=84`, `R_TRICORE_PCXI=85`) and RH850 (`EM_V800 = 36`, `EF_RH850_ABI`) support (`patches/llvm-22-rustauto.patch`).
 - **Supported Targets**:
@@ -20,7 +20,7 @@ This Safety Manual defines the verified toolchain configuration, mandatory compi
     - `tricore-tc18-unknown-rustauto-eabi` (`tc49x`, `0x80000`)
     - `rh850-g3m-unknown-rustauto-eabi` (`rh850g3m`, `0x101501`)
     - `rh850-g4mh-unknown-rustauto-eabi` (`rh850g4mh`, `0x301501`)
-- **Sysroot Crates**: `core`, `compiler_builtins`, and `alloc` on `*-unknown-none-eabi` and `rh850-*-unknown-none-ccrh`; full `std`, `unwind`, `panic_unwind`, and `panic_abort` on `*-unknown-rustauto-eabi` built from pinned upstream Rust `1.100.1` sources.
+- **Sysroot Crates**: `core`, `compiler_builtins`, and `alloc` on `*-unknown-none-eabi` and `rh850-*-unknown-none-ccrh`; full `std`, `unwind`, `panic_unwind`, and `panic_abort` on `*-unknown-rustauto-eabi` built from pinned upstream Rust `1.101.0` sources.
 
 ## 2. Mandatory Safety Build Configuration
 
@@ -57,7 +57,7 @@ cmake -DCMAKE_C_COMPILER_LAUNCHER=rustauto-safety-check -DCMAKE_CXX_COMPILER_LAU
 - **Audit manifest & cache (`RUSTAUTO_AUDIT_MANIFEST`, `RUSTAUTO_AUDIT_CACHE`)**:
   - `RUSTAUTO_AUDIT_MANIFEST=/path/to/audit-manifest.json`: writes a JSON audit manifest recording compiler kind, target, effective profile, validated flags, active opt-outs, warnings, and errors for non-bypassed invocations.
   - `RUSTAUTO_AUDIT_CACHE=0|1` (default: `1`): enables (`1`) or disables (`0`) audit manifest caching/deduplication across repeated invocations.
-- **Target spec parity**: Run `rustauto-safety-check --check-specs` (also gated in `make all` and `make test-safety`) to verify `targets/*.json` matches the built-in compiler target definitions in `patches/rust-1.100-rustauto.patch`.
+- **Target spec parity**: Run `rustauto-safety-check --check-specs` (also gated in `make all` and `make test-safety`) to verify `targets/*.json` matches the built-in compiler target definitions in `patches/rust-1.101-rustauto.patch`.
 
 ### Automotive Safety Clippy Lint Preset & Formatting
 
@@ -208,7 +208,7 @@ Verified on physical **Infineon AURIX TriBoard TC4X9 (`TC4D9XP`, `CPU_ID = 0x00c
   - `errno` is indexed per core (8 slots) via the weak overridable hook `uint32_t _rustauto_core_id(void)` (default returns `0`). Multi-core applications MUST override `_rustauto_core_id()` to return the hardware core index (`0..7`).
 - **Interrupt Attributes & Non-Local Jumps**:
   - Clang hardware ISR ABI attributes: `__attribute__((interrupt("isr"|"trap"|"hv")))` on TriCore and `__attribute__((interrupt("ei"|"fe"|"ei-bank"|"ei-nested")))` on RH850 (matching `GCC<"interrupt">` in `patches/llvm-22-rustauto.patch`, with automatic `FPSR`, `PSW.CU1`-guarded G4MH-FXU `FXSR`/`WR0..WR31`, and nested `EIPC`/`EIPSW` context preservation per §5).
-  - Native Rust hardware ISR ABIs (`rustc` 1.100.1): `extern "tricore-interrupt"`, `extern "tricore-interrupt-trap"`, and `extern "tricore-interrupt-hv"` on TriCore (`svlcx` / `rslcx` + `rfe`, or `rfh` when `+hv` is enabled; falls back to `rfe` when `+hv` is disabled), and `extern "rh850-interrupt-ei"`, `extern "rh850-interrupt-fe"`, and `extern "rh850-interrupt-ei-bank"` on RH850 (minimal clobbered-register saves + `eiret`, `feret`, or `resbank` + `eiret`). Interrupt handlers must take zero arguments, return `()` or `!`, and cannot be called directly from normal Rust code.
+  - Native Rust hardware ISR ABIs (`rustc` 1.101.0): `extern "tricore-interrupt"`, `extern "tricore-interrupt-trap"`, and `extern "tricore-interrupt-hv"` on TriCore (`svlcx` / `rslcx` + `rfe`, or `rfh` when `+hv` is enabled; falls back to `rfe` when `+hv` is disabled), and `extern "rh850-interrupt-ei"`, `extern "rh850-interrupt-fe"`, and `extern "rh850-interrupt-ei-bank"` on RH850 (minimal clobbered-register saves + `eiret`, `feret`, or `resbank` + `eiret`). Interrupt handlers must take zero arguments, return `()` or `!`, and cannot be called directly from normal Rust code.
   - Bare-metal `setjmp`/`longjmp` (`<setjmp.h>` with `returns_twice`) unwinds TriCore CSAs and restores caller `PSW.CDC` and outer `A11`; avoid `longjmp` across hardware ISR boundaries and qualify `setjmp` usage with `volatile` locals per ISO C11.
 - **RTTI, Exceptions & LTO**:
   - Embedded `libc++.a` provides Itanium RTTI (`dynamic_cast` across single, multiple, and virtual inheritance) and zero-cost Itanium DWARF `.eh_frame` C++17 exception unwinding (`runtime/c/src/unwind.cpp`, separate archive members so `-fno-exceptions` pays zero size cost). Safety-critical C++17 firmware should still prefer `-fno-exceptions` for deterministic worst-case latency (see `KB-007` in `qualification/KNOWN_BUGS.md`).

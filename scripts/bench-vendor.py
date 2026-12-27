@@ -340,7 +340,7 @@ def main() -> int:
         f"- **Infineon AURIX GCC**: `{gcc_ver}` (`-mcpu=tc4DAx -std=c11 -ffreestanding -fno-builtin`)",
         f"- **Renesas CC-RH**: `{ccrh_ver}` (`-Xcpu=g4mh -Xdbl_size=8`)",
         "- **RustAuto Clang**: LLVM `22.1.8` (`-mcpu=tc49x` / `-mcpu=rh850g4mh`, `-std=c11 -ffreestanding -fno-builtin`)",
-        "- **RustAuto rustc**: `rustc 1.100.1` + LLVM `22.1.8` (`tricore-tc18-unknown-none-eabi` / `rh850-g4mh-unknown-none-eabi`)",
+        "- **RustAuto rustc**: `rustc 1.101.0` + LLVM `22.1.8` (`tricore-tc18-unknown-none-eabi` / `rh850-g4mh-unknown-none-eabi`)",
         "",
         "## 1. TriCore TC1.8 (Live AURIX TC4D9XP Silicon, RAM-Only `PSPR0`/`DSPR0`)",
         "",

@@ -100,16 +100,16 @@ check-specs: ## Verify target specs match rustc patch via rustauto-safety-check
 
 update-patches: ## Regenerate patches/*.patch from upstream/ HEAD
 	git -C upstream/llvm-project diff HEAD > patches/llvm-22-rustauto.patch
-	git -C upstream/rust diff HEAD > patches/rust-1.100-rustauto.patch
-	@echo "Updated patches/llvm-22-rustauto.patch and patches/rust-1.100-rustauto.patch from HEAD."
+	git -C upstream/rust diff HEAD > patches/rust-1.101-rustauto.patch
+	@echo "Updated patches/llvm-22-rustauto.patch and patches/rust-1.101-rustauto.patch from HEAD."
 
 check-patches: ## Verify upstream LLVM/Rust patch integrity and sync
 	@set -e; \
-	for p in patches/llvm-22-rustauto.patch patches/rust-1.100-rustauto.patch; do \
+	for p in patches/llvm-22-rustauto.patch patches/rust-1.101-rustauto.patch; do \
 		test -s "$$p" || (echo "ERROR: empty or missing $$p" >&2; exit 1); \
 		git apply --stat "$$p" >/dev/null; \
 	done; \
-	for spec in upstream/llvm-project:patches/llvm-22-rustauto.patch upstream/rust:patches/rust-1.100-rustauto.patch; do \
+	for spec in upstream/llvm-project:patches/llvm-22-rustauto.patch upstream/rust:patches/rust-1.101-rustauto.patch; do \
 		repo="$${spec%%:*}"; patch="$${spec#*:}"; \
 		if [ -d "$$repo/.git" ]; then \
 			tmp=$$(mktemp); trap 'rm -f "$$tmp"' EXIT; \

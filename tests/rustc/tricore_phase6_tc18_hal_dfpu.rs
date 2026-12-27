@@ -4,7 +4,7 @@
 #![feature(core_intrinsics)]
 
 use core::hint::black_box;
-use core::intrinsics::{fabs, fmaf64};
+use core::intrinsics::{fabs, fma};
 use core::panic::PanicInfo;
 use core::ptr::{addr_of_mut, read_volatile, write_volatile};
 use rustauto_tricore as tc;
@@ -127,7 +127,7 @@ pub extern "C" fn rust_main() -> u32 {
     let diff = sum - y;
     let prod = diff * x;
     let quot = prod / y;
-    let fma = fmaf64(quot, x, y);
+    let fma = fma(quot, x, y);
     let adj = if fma > x { -fabs(fma) } else { fma };
     let di = adj as i32;
 

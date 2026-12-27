@@ -8,7 +8,7 @@
 
 ## 1. Pinned Toolchain Baseline
 
-- **Rust Frontend**: `rustc 1.100.1` (`patches/rust-1.100-rustauto.patch`)
+- **Rust Frontend**: `rustc 1.101.0` (`patches/rust-1.101-rustauto.patch`)
 - **LLVM / LLD / Clang Backend**: `llvmorg-22.1.8` (`patches/llvm-22-rustauto.patch`, out-of-tree `llvm-targets/TriCore`, `llvm-targets/RH850`)
 - **Host Workspace**: Zero third-party crate dependencies (`Cargo.toml`)
 - **Supported Rust Targets (10)**:
@@ -73,7 +73,7 @@ Hardware: **Infineon AURIX TriBoard TC4X9 (`TC4D9XP`, `CPU_ID = 0x00c0c031`)** v
 | :--- | :--- | :--- |
 | TableGen & Host Workspace | `make verify-tblgen`, `cargo test --workspace` | **PASS** (`TriCore.td`/`RH850.td`, workspace tests incl. `rustauto-stack-analyzer`, `rustauto-profile`, `cargo-rustauto-cov`, `rustauto-qemu-runner`) |
 | Turnkey Cargo MC/DC Workflow | `cargo-rustauto-cov`, `make test-mcdc` | **PASS** (stabilized `-C instrument-coverage=mcdc`, safe `#![no_std]` `rustauto-profile` bounds/streaming/SMP tests, QEMU `tc37x` 4-vector `100.00%` PASS & 3-vector `<100%` negative gate, TC1.8/RH850 G4MH ELF builds, JSON report export) |
-| Upstream Patch Hygiene | `make check-patches` | **PASS** (`llvm-22-rustauto.patch`, `rust-1.100-rustauto.patch`) |
+| Upstream Patch Hygiene | `make check-patches` | **PASS** (`llvm-22-rustauto.patch`, `rust-1.101-rustauto.patch`) |
 | `llvm-lit` Regression Suite | `make test-lit` | **26/26 PASS** (incl. `MC/TriCore/illd-isa.s` +11 16-bit opcodes, `CodeGen/{TriCore,RH850}/density-v2.ll`, `abi-sda-relax.ll` aligned `0x05`, `large-frame-subword.ll`, `loop-opt-density.ll`) |
 | Static Stack & Call-Graph Analyzer | `make test-stack-analyzer` | **PASS** (`rustauto-stack-analyzer` v2: disassembly prologue fallback, ISR preemption-priority nesting + TriCore CSA accounting, JSON `--config`/`--isr`/`stack_overrides`; TriCore `152 B` / `6` CSA, RH850 `160 B`, negative budget & strict checks) |
 | TriCore ISA & AsmParser Parity | `make test-tricore-isa` | **PASS** (TC1.6.2/TC1.8 encodings, `addsc.a`, RC `sh`/`sha`/`and`/`or`/`xor`, BRC `jeq`..`jge.u`, `LOOP16`/`J16`/post-inc/SP-rel/`mov d15` + out-of-range rejection) |

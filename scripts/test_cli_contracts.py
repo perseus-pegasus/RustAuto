@@ -641,7 +641,7 @@ class TestInstallToolchainLifecycle(unittest.TestCase):
             "Product: RustAuto Compiler Distribution\n"
             f"Version: {version}\n"
             "LLVM_Baseline: llvmorg-22.1.8\n"
-            "Rust_Baseline: 1.100.1\n"
+            "Rust_Baseline: 1.101.0\n"
         )
         (archive_dir / "BUILD_METADATA.txt").write_text(metadata, encoding="utf-8")
         (archive_dir / "toolchain" / "BUILD_METADATA.txt").write_text(metadata, encoding="utf-8")

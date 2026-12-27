@@ -148,7 +148,7 @@ fn main() {
         Subcommand::Check => match check_repo_parity(&root) {
             Ok(()) => {
                 println!(
-                    "[rustauto-targets] Parity check passed (targets/*.json, patches/rust-1.100-rustauto.patch, qualification/SAFETY_MANUAL.md)."
+                    "[rustauto-targets] Parity check passed (targets/*.json, patches/rust-1.101-rustauto.patch, qualification/SAFETY_MANUAL.md)."
                 );
             }
             Err(errors) => {
