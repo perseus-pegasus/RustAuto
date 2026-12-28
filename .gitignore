@@ -1,4 +1,5 @@
 **/target/
+crates/rustauto-atomic64/Cargo.lock
 /upstream/
 /build/
 *.o
