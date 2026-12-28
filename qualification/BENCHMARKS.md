@@ -9,7 +9,7 @@ and 1:1 `#![no_std]` Rust (`benchmarks/vendor_bench.rs`) kernels.
 - **Infineon AURIX GCC**: `tricore-elf-gcc (AURIX(tm) GCC - Built 2026-03-19 10:12:22) 11.3.1 20221230` (`-mcpu=tc4DAx -std=c11 -ffreestanding -fno-builtin`)
 - **Renesas CC-RH**: `RH850 Family Compiler V2.08.00  [26 Jun 2026]` (`-Xcpu=g4mh -Xdbl_size=8`)
 - **RustAuto Clang**: LLVM `22.1.8` (`-mcpu=tc49x` / `-mcpu=rh850g4mh`, `-std=c11 -ffreestanding -fno-builtin`)
-- **RustAuto rustc**: `rustc 1.100.1` + LLVM `22.1.8` (`tricore-tc18-unknown-none-eabi` / `rh850-g4mh-unknown-none-eabi`)
+- **RustAuto rustc**: `rustc 1.101.0` + LLVM `22.1.8` (`tricore-tc18-unknown-none-eabi` / `rh850-g4mh-unknown-none-eabi`)
 
 ## 1. TriCore TC1.8 (Live AURIX TC4D9XP Silicon, RAM-Only `PSPR0`/`DSPR0`)
 
@@ -20,12 +20,12 @@ matched bit-for-bit across every build.
 
 | Compiler / Flags | `.text` (B) | vs GCC `-O2` | CoreMark (cyc) | CRC32 (cyc) | FIR (cyc) | DFPU (cyc) | Total (cyc) | vs GCC `-O2` | IPC |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **AURIX GCC -O2** | `970` | +0.0% | `282,936` | `239,044` | `121,104` | `2,657` | **`645,741`** | +0.0% | `1.02` |
-| **AURIX GCC -Os** | `1024` | +5.6% | `352,419` | `243,168` | `154,966` | `4,025` | **`754,578`** | +16.9% | `0.97` |
-| **RustAuto Clang -O2** | `1526` | +57.3% | `185,108` | `156,815` | `71,821` | `2,974` | **`416,718`** | -35.5% | `0.96` |
-| **RustAuto Clang -Oz** | `1064` | +9.7% | `270,533` | `230,619` | `73,002` | `5,201` | **`579,355`** | -10.3% | `1.09` |
-| **RustAuto rustc -O2** | `1810` | +86.6% | `193,307` | `157,864` | `73,408` | `3,240` | **`427,819`** | -33.7% | `0.97` |
-| **RustAuto rustc -Oz** | `1538` | +58.6% | `274,497` | `231,684` | `75,593` | `4,291` | **`586,065`** | -9.2% | `1.09` |
+| **AURIX GCC -O2** | `970` | +0.0% | `282,942` | `239,043` | `121,101` | `2,657` | **`645,743`** | +0.0% | `1.02` |
+| **AURIX GCC -Os** | `1024` | +5.6% | `352,429` | `243,167` | `154,967` | `4,025` | **`754,588`** | +16.9% | `0.97` |
+| **RustAuto Clang -O2** | `1462` | +50.7% | `166,569` | `156,821` | `71,888` | `2,322` | **`397,600`** | -38.4% | `1.01` |
+| **RustAuto Clang -Oz** | `1042` | +7.4% | `253,236` | `226,536` | `72,960` | `4,670` | **`557,402`** | -13.7% | `1.13` |
+| **RustAuto rustc -O2** | `1722` | +77.5% | `174,833` | `157,858` | `73,459` | `2,597` | **`408,747`** | -36.7% | `1.01` |
+| **RustAuto rustc -Oz** | `1518` | +56.5% | `258,345` | `227,574` | `74,551` | `3,783` | **`564,253`** | -12.6% | `1.14` |
 
 Verified checksums (all 6 builds identical): `coremark=0xc8200000`, `crc32=0xfdf048f8`, `fir=0x61ffc125`, `dfpu=0xfb9c3e16`.
 
@@ -36,10 +36,10 @@ Verified checksums (all 6 builds identical): `coremark=0xc8200000`, `crc32=0xfdf
 | **Renesas CC-RH -Odefault** | `1094` | -24.8% | `0` | `314` | `124` | `210` | `412` |
 | **Renesas CC-RH -Ospeed** | `1454` | +0.0% | `0` | `506` | `212` | `334` | `402` |
 | **Renesas CC-RH -Osize** | `828` | -43.1% | `0` | `280` | `110` | `160` | `278` |
-| **RustAuto Clang -O2** | `1242` | -14.6% | `512` | `372` | `234` | `184` | `452` |
-| **RustAuto Clang -Oz** | `956` | -34.3% | `72` | `360` | `124` | `190` | `282` |
-| **RustAuto rustc -O2** | `1524` | +4.8% | `512` | `406` | `248` | `232` | `636` |
-| **RustAuto rustc -Oz** | `1398` | -3.9% | `0` | `400` | `142` | `224` | `630` |
+| **RustAuto Clang -O2** | `1218` | -16.2% | `568` | `368` | `222` | `176` | `452` |
+| **RustAuto Clang -Oz** | `938` | -35.5% | `72` | `354` | `120` | `182` | `282` |
+| **RustAuto rustc -O2** | `1496` | +2.9% | `576` | `398` | `244` | `226` | `626` |
+| **RustAuto rustc -Oz** | `1380` | -5.1% | `12` | `394` | `138` | `218` | `628` |
 
 ## Notes
 

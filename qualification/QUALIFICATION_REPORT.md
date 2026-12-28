@@ -60,7 +60,7 @@ Hardware: **Infineon AURIX TriBoard TC4X9 (`TC4D9XP`, `CPU_ID = 0x00c0c031`)** v
 | 7 | Dual-Core SMP HIL | `scripts/hil-tc4d9-smp.py` | **12/12 PASS** | `CPU0+CPU1`: `swap.w` lock `4000`, `errno` `101`/`202`, heap `64`/`64`, EH `210`/`2100`, `atomic64` `0x2_0000_07b0` |
 | 8 | Rust `std` & `panic=unwind` | `scripts/hil-tc4d9-std.py` | **10/10 PASS** | Collections `1489`, 64B `alloc`, `Mutex`/`RwLock`/`OnceLock`/`TLS` `176`, `println!`, LIFO `Drop` `0x321`, `resume_unwind` `99`, 40× CSA `20`, `f64` `63` (TC1.8 `PCXI.UL` bit-20 fix) |
 | 9 | Dual-Core `std` SMP HIL | `scripts/hil-tc4d9-std-smp.py` | **12/12 PASS** | `CPU0+CPU1`: `Mutex` `4000`, `RwLock` `2000`, `OnceLock` `0x777`, `TLS` `101`/`202`, heap `64`/`64`, `catch_unwind` `210`/`2100` (`DIV`/`DIV.U` `1H` fix) |
-| 10 | Vendor Baseline Benchmarks | `scripts/bench-vendor.py` | **PASS** | vs **AURIX GCC 11.3.1 `-O2`** (`645,741 cyc`, `970 B`): Clang `-O2` **`416,718 cyc` (-35.5%, 1.55×, `1,526 B`)**, `rustc -O2` **`427,819 cyc` (-33.7%, 1.51×, `1,810 B`)**, Clang `-Oz` **`579,355 cyc` (-10.3%, `1,064 B`)**, `rustc -Oz` **`586,065 cyc` (-9.2%, `1,538 B`)**; 4/4 bit-exact checksums ([BENCHMARKS.md](BENCHMARKS.md)) |
+| 10 | Vendor Baseline Benchmarks | `scripts/bench-vendor.py` | **PASS** | vs **AURIX GCC 11.3.1 `-O2`** (`645,743 cyc`, `970 B`): Clang `-O2` **`397,600 cyc` (-38.4%, 1.62×, `1,462 B`)**, `rustc -O2` **`408,747 cyc` (-36.7%, 1.58×, `1,722 B`)**, Clang `-Oz` **`557,402 cyc` (-13.7%, `1,042 B`)**, `rustc -Oz` **`564,253 cyc` (-12.6%, `1,518 B`)**; 4/4 bit-exact checksums ([BENCHMARKS.md](BENCHMARKS.md)) |
 | 11 | 3-Way Vendor ABI Interop | `scripts/test-vendor-abi.py` | **10/10 PASS** | **AURIX GCC 11.3.1** + RustAuto Clang + `rustc` linked via `tricore-elf-ld --mcpu=tc18` (`magic=0xab104d90`, `pass_mask=0x3ff`, [ABI_INTEROP.md](ABI_INTEROP.md)) |
 | 12 | iLLD / TASKING Interop | `scripts/test-illd-interop.py` | **10/10 PASS** | `IfxCpu_IntrinsicsRustAuto.h` (expanded types/intrinsics), `illd_driver_sim.c`, `A0`/`A1`/`A8`/`A9`, bidirectional `aurixgcc` ↔ `ld.lld` (Step 5a/5b, `KB-008`), `magic=0x111d4d90`, `mask=0x3ff`, `aurix-tc4dx-illd.ld`, `lsl-to-ld.py` v2 (`include`, `derivative`, multi-core `csaN`/`ustackN`/`istackN`, `__clear_table`/`__copy_table`, PFLASH uncached alias) |
 | 13 | ISO 26262-6 MC/DC Coverage | `cargo-rustauto-cov` / `scripts/test-mcdc.py` | **100.00% PASS** | Stabilized `-C instrument-coverage=mcdc` (zero `-Z` flags), safe `#![no_std]` `rustauto-profile` (bounds-checked, chunked streaming, IRQ+SMP-synchronized Raw Profile v10), live TC4D9XP C11 (`100.00%`), QEMU `tc37x` C11 (`100.00%`/`66.67%`) & Cargo Rust `#![no_std]` (`100.00%` pass + negative missing-vector fail), TC1.8 & RH850 G4MH Cargo ELF builds |
@@ -84,8 +84,6 @@ Hardware: **Infineon AURIX TriBoard TC4X9 (`TC4D9XP`, `CPU_ID = 0x00c0c031`)** v
 | Target `std` & C++17 Interop | `make test-std test-std-cpp-interop` | **PASS** (QEMU `tc37x` `d2=85`/`66`/`91`, all 4 `*-unknown-rustauto-eabi` ELF/DWARF clean) |
 | Reproducible Packaging | `make package-release package-toolchain` | **PASS** (`cmp -s` bit-identical archive, `MANIFEST.sha256` verified) |
 
-> **Note**: [BENCHMARKS.md](BENCHMARKS.md) and [ABI_INTEROP.md](ABI_INTEROP.md) retain their live **AURIX TC4D9XP** hardware baseline measurements captured on `rustc 1.100.1` until re-run on physical silicon.
-
 ---
 
 ## 5. RH850 Status & Open Hardware Blockers
@@ -94,7 +92,7 @@ Hardware: **Infineon AURIX TriBoard TC4X9 (`TC4D9XP`, `CPU_ID = 0x00c0c031`)** v
   - Full `G3M`/`G3KH`/`G4MH`/`G4MH-FXU` ISA encodings, `BranchRelaxation`, 8-byte `RH850LongThunk`, `gp` SDA, `r29` FP, `EF_RH850_*` ELF flags, and `prepare`/`dispose` DWARF CFI directives (`tests/lit/CodeGen/RH850/cfi-prologue.ll`).
   - RAM-only U2B24E HIL ELFs (`base`, `ext`, `hv`, `c`, `std`) build cleanly with DWARF verification and `dry-run` runner validation.
   - **Renesas CC-RH V2.08.00** baseline comparisons:
-    - Code size ([BENCHMARKS.md](BENCHMARKS.md)): RustAuto Clang `-O2` **`1,242 B` (-14.6%** vs CC-RH `-Ospeed` `1,454 B`), Clang `-Oz` **`956 B` (-34.3%** vs `-Ospeed`), `rustc -O2` `1,524 B` (+4.8%), `rustc -Oz` **`1,398 B` (-3.9%** vs `-Ospeed`).
+    - Code size ([BENCHMARKS.md](BENCHMARKS.md)): RustAuto Clang `-O2` **`1,218 B` (-16.2%** vs CC-RH `-Ospeed` `1,454 B`), Clang `-Oz` **`938 B` (-35.5%** vs `-Ospeed`), `rustc -O2` `1,496 B` (+2.9%), `rustc -Oz` **`1,380 B` (-5.1%** vs `-Ospeed`).
     - ABI matrix ([ABI_INTEROP.md](ABI_INTEROP.md)): **6/6** compatible subset checks PASS + **4/4** opt-in native CC-RH ABI (`-mabi=ccrh` / `rh850-*-unknown-none-ccrh`) parity checks PASS (leading `_`, unaligned `r7:r8`, hidden `r6` `sret` for `<=8B` structs, varargs `r7..r9` save area) + **PASS** direct `lld` linking of Renesas CC-RH `.obj` files (`R_V850_PC9` / relocation `100` and `R_V850_PC16U` / relocation `95`; default ELF-EABI targets remain preserved unchanged).
 - **Open Qualification Blockers**:
   - **`KB-001`**: No physical RH850/U2B24E or ISS silicon execution yet (awaiting Renesas E2 / E2 Lite, J-Link, or `iC7mini` 14-pin LPD4 adapter).
