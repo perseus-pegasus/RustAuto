@@ -332,7 +332,8 @@ def atomic_temp_path(target: str) -> str:
 
 
 def discover_builtin_sources() -> list[str]:
-    cmake_txt = open(os.path.join(BUILTINS_DIR, "CMakeLists.txt"), encoding="utf-8").read()
+    with open(os.path.join(BUILTINS_DIR, "CMakeLists.txt"), encoding="utf-8") as fh:
+        cmake_txt = fh.read()
     m = re.search(r"set\(GENERIC_SOURCES\s+(.*?)\)", cmake_txt, re.S)
     if not m:
         raise RuntimeError(

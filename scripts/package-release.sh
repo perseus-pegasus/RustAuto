@@ -52,12 +52,19 @@ STD_TARGET_SPECS=(
 )
 
 STAGE1="${ROOT_DIR}/upstream/rust/build/x86_64-unknown-linux-gnu/stage1"
+ACTIVE_STAGE_ROOT=""
+cleanup_stage_root() {
+  if [[ -n "${ACTIVE_STAGE_ROOT}" && -d "${ACTIVE_STAGE_ROOT}" ]]; then
+    rm -rf "${ACTIVE_STAGE_ROOT}"
+  fi
+}
+trap cleanup_stage_root EXIT
 
 build_tarball() {
   local out_path="$1"
   local stage_root
   stage_root="$(mktemp -d)"
-  trap 'rm -rf "${stage_root}"' RETURN
+  ACTIVE_STAGE_ROOT="${stage_root}"
 
   local pkg_dir="${stage_root}/${PKG_NAME}"
   mkdir -p \
@@ -121,6 +128,10 @@ build_tarball() {
     local src_dir="${STAGE1}/lib/rustlib/${tgt}/lib"
     local rt_dir="${ROOT_DIR}/build/llvm-rustc/lib/clang-runtimes/${rt_sub}/lib"
     if [[ ! -d "${src_dir}" ]]; then
+      if (( WITH_TOOLCHAIN == 1 )); then
+        echo "ERROR: missing std target sysroot ${src_dir}; rebuild stage-1 rustc with std targets." >&2
+        exit 1
+      fi
       continue
     fi
     local dst_dir="${pkg_dir}/sysroot/${tgt}"
@@ -230,7 +241,7 @@ EOF
   generate_sha256_manifest "${pkg_dir}" "${pkg_dir}/MANIFEST.sha256"
 
   local compress_cmd=(gzip -n)
-  if command -v pigz >/dev/null 2>&1; then
+  if [[ "${RUSTAUTO_USE_PIGZ:-0}" == "1" ]] && command -v pigz >/dev/null 2>&1; then
     compress_cmd=(pigz -n -p "${PARALLEL_JOBS}")
   fi
 
@@ -254,7 +265,7 @@ EOF
   fi
 
   rm -rf "${stage_root}"
-  trap - RETURN
+  ACTIVE_STAGE_ROOT=""
 }
 
 CARGO_BIN="${CARGO:-}"
@@ -267,7 +278,7 @@ if [[ -z "${CARGO_BIN}" ]]; then
 fi
 
 echo "[package-release] Running target catalog parity preflight check..."
-"${CARGO_BIN}" run --quiet --manifest-path "${ROOT_DIR}/Cargo.toml" -p rustauto-targets --bin rustauto-targets -- check --root "${ROOT_DIR}"
+"${CARGO_BIN}" run --offline --quiet --manifest-path "${ROOT_DIR}/Cargo.toml" -p rustauto-targets --bin rustauto-targets -- check --root "${ROOT_DIR}"
 
 for out_file in "${OUT_FILES[@]}"; do
   build_tarball "${out_file}"

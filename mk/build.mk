@@ -108,7 +108,16 @@ $(STAMP_DIR)/safety-tools.stamp: $(SAFETY_TOOLS_SRCS) $(FORCE_PREREQ)
 
 build-safety-tools: $(STAMP_DIR)/safety-tools.stamp ## Build release host safety, self-test, stack-analysis, runner, and MC/DC coverage CLIs
 
-$(STAMP_DIR)/install-toolchain.stamp: $(STAMP_DIR)/safety-tools.stamp $(ALL_SYSROOT_RLIBS) $(STAMP_DIR)/c-runtime.stamp $(RUSTC_STAGE1) $(STD_SYSROOT_RLIBS) scripts/install-toolchain.sh $(FORCE_PREREQ)
+INSTALL_TOOLCHAIN_ASSETS := \
+	scripts/install-toolchain.sh \
+	scripts/lsl-to-ld.py \
+	scripts/cargo-stack-check.sh \
+	scripts/verify-tricore-flash-elf.py \
+	scripts/clang-tidy-report.py \
+	scripts/elf32_util.py \
+	$(shell find bsp cmake qualification crates/rustauto-cc crates/rustauto-bmhd crates/rustauto-profile -type f 2>/dev/null | LC_ALL=C sort)
+
+$(STAMP_DIR)/install-toolchain.stamp: $(STAMP_DIR)/safety-tools.stamp $(ALL_SYSROOT_RLIBS) $(STAMP_DIR)/c-runtime.stamp $(RUSTC_STAGE1) $(STD_SYSROOT_RLIBS) $(INSTALL_TOOLCHAIN_ASSETS) $(FORCE_PREREQ)
 	@mkdir -p $(@D)
 	bash scripts/install-toolchain.sh
 	@touch $@

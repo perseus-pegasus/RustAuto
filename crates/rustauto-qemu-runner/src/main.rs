@@ -83,7 +83,7 @@ fn print_help() {
     println!(
         "\
 Usage: rustauto-runner [OPTIONS] <ELF_PATH>
-       cargo +rustauto run --target <TARGET> [-- [OPTIONS]]
+       cargo run --target <TARGET> [-- [OPTIONS]]  (via rust-toolchain.toml or RUSTC)
 
 RustAuto Cargo runner and QEMU/GDB/external simulator launcher for TriCore and RH850 ELF32 images.
 

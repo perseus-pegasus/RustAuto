@@ -134,7 +134,16 @@ def _prepare_mock_workspace(workspace: Path) -> None:
     shutil.copy2(ROOT_DIR / "Cargo.lock", workspace / "Cargo.lock")
 
     (workspace / "scripts").mkdir(parents=True, exist_ok=True)
-    for script_name in ("build-c-runtime.py", "install-toolchain.sh", "cache-stamps.py"):
+    for script_name in (
+        "build-c-runtime.py",
+        "install-toolchain.sh",
+        "cache-stamps.py",
+        "lsl-to-ld.py",
+        "cargo-stack-check.sh",
+        "verify-tricore-flash-elf.py",
+        "clang-tidy-report.py",
+        "elf32_util.py",
+    ):
         shutil.copy2(ROOT_DIR / "scripts" / script_name, workspace / "scripts" / script_name)
 
     for rel_dir in (

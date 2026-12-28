@@ -181,6 +181,17 @@ test-c-runtime-host: ## Build and run host C runtime allocator and RTT console t
 		-I runtime/c/include/c++/v1 -I runtime/c/include -Wall -Werror \
 		tests/runtime/std_function_copy_test.cpp -o build/c-runtime-host/std_function_copy_test
 	build/c-runtime-host/std_function_copy_test
+	$(HOST_CC) -O2 -Wall -Werror tests/runtime/stdlib_strtol_test.c build/c-runtime-host/stdlib.o -o build/c-runtime-host/stdlib_strtol_test
+	build/c-runtime-host/stdlib_strtol_test
+	$(HOST_CC) -O2 -Wall -Werror tests/runtime/stdio_fmt_edge_test.c build/c-runtime-host/stdio.o -lm -o build/c-runtime-host/stdio_fmt_edge_test
+	build/c-runtime-host/stdio_fmt_edge_test
+	$(HOST_CC) -O2 -ffreestanding -fno-builtin -nostdlibinc -I runtime/c/include -I runtime/c/src -Wall -Werror \
+		-Dfmod=ra_fmod -Dfmodf=ra_fmodf -Dtrunc=ra_trunc -Dtruncf=ra_truncf \
+		-Dfabs=ra_fabs -Dfabsf=ra_fabsf -Dcopysign=ra_copysign -Dcopysignf=ra_copysignf \
+		-Dldexp=ra_ldexp -Dldexpf=ra_ldexpf \
+		-c runtime/c/src/math.c -o build/c-runtime-host/math.o
+	$(HOST_CC) -O2 -Wall -Werror tests/runtime/math_fmod_test.c build/c-runtime-host/math.o -lm -o build/c-runtime-host/math_fmod_test
+	build/c-runtime-host/math_fmod_test
 
 test-python-host: ## Run offline Python unittest suites (ELF32, HIL helpers, QEMU trace tailing, SBOM, release packaging, CC-RH multilib)
 	python3 -m unittest scripts/test_elf32_util.py

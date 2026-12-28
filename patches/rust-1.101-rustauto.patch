@@ -1878,10 +1878,10 @@ index 66a2c3be3..d5818ec3d 100644
  pub use imp::{alloc, dealloc, realloc};
 diff --git a/library/std/src/sys/alloc/rustauto.rs b/library/std/src/sys/alloc/rustauto.rs
 new file mode 100644
-index 000000000..7f8b3b8b8
+index 000000000..5ae0df6da
 --- /dev/null
 +++ b/library/std/src/sys/alloc/rustauto.rs
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,91 @@
 +use super::{MIN_ALIGN, realloc_fallback};
 +use crate::alloc::Layout;
 +use crate::ffi::c_void;
@@ -1944,6 +1944,9 @@ index 000000000..7f8b3b8b8
 +
 +#[inline]
 +pub unsafe fn dealloc(ptr: *mut u8, layout: Layout) {
++    if layout.size() == 0 || ptr.is_null() {
++        return;
++    }
 +    let base = if layout.align() <= MIN_ALIGN {
 +        ptr
 +    } else {
@@ -1954,6 +1957,16 @@ index 000000000..7f8b3b8b8
 +
 +#[inline]
 +pub unsafe fn realloc(ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
++    if layout.size() == 0 {
++        let Ok(new_layout) = Layout::from_size_align(new_size, layout.align()) else {
++            return ptr::null_mut();
++        };
++        return unsafe { alloc(new_layout) };
++    }
++    if new_size == 0 {
++        unsafe { dealloc(ptr, layout) };
++        return ptr::null_mut();
++    }
 +    if layout.align() <= MIN_ALIGN {
 +        unsafe { c_realloc(ptr.cast::<c_void>(), new_size).cast::<u8>() }
 +    } else {
@@ -2221,33 +2234,62 @@ index 615781ea9..4967c78b2 100644
          pub use no_threads::Condvar;
 diff --git a/library/std/src/sys/sync/condvar/rustauto.rs b/library/std/src/sys/sync/condvar/rustauto.rs
 new file mode 100644
-index 000000000..0fcb68103
+index 000000000..e069341f5
 --- /dev/null
 +++ b/library/std/src/sys/sync/condvar/rustauto.rs
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,54 @@
++use crate::hint;
++use crate::sync::atomic::Ordering::{Acquire, Release};
++use crate::sync::atomic::{Atomic, AtomicU32};
 +use crate::sys::sync::Mutex;
 +use crate::time::Duration;
 +
-+pub struct Condvar {}
++pub struct Condvar {
++    seq: Atomic<u32>,
++}
 +
 +impl Condvar {
 +    #[inline]
 +    pub const fn new() -> Condvar {
-+        Condvar {}
++        Condvar { seq: AtomicU32::new(0) }
 +    }
 +
 +    #[inline]
-+    pub fn notify_one(&self) {}
-+
-+    #[inline]
-+    pub fn notify_all(&self) {}
-+
-+    pub unsafe fn wait(&self, _mutex: &Mutex) {
-+        panic!("condvar wait not supported on bare-metal target")
++    pub fn notify_one(&self) {
++        self.seq.fetch_add(1, Release);
 +    }
 +
-+    pub unsafe fn wait_timeout(&self, _mutex: &Mutex, _dur: Duration) -> bool {
-+        false
++    #[inline]
++    pub fn notify_all(&self) {
++        self.seq.fetch_add(1, Release);
++    }
++
++    pub unsafe fn wait(&self, mutex: &Mutex) {
++        let s = self.seq.load(Acquire);
++        unsafe { mutex.unlock() };
++        while self.seq.load(Acquire) == s {
++            hint::spin_loop();
++        }
++        mutex.lock();
++    }
++
++    pub unsafe fn wait_timeout(&self, mutex: &Mutex, dur: Duration) -> bool {
++        if dur.is_zero() {
++            return false;
++        }
++        let s = self.seq.load(Acquire);
++        let max_spins = dur.as_micros().min(1_000_000) as u32;
++        unsafe { mutex.unlock() };
++        let mut woken = false;
++        for _ in 0..max_spins {
++            if self.seq.load(Acquire) != s {
++                woken = true;
++                break;
++            }
++            hint::spin_loop();
++        }
++        mutex.lock();
++        woken
 +    }
 +}
 diff --git a/library/std/src/sys/sync/mutex/mod.rs b/library/std/src/sys/sync/mutex/mod.rs
@@ -2537,14 +2579,14 @@ index 000000000..274e335dc
 +}
 diff --git a/library/std/src/sys/thread_local/key/rustauto.rs b/library/std/src/sys/thread_local/key/rustauto.rs
 new file mode 100644
-index 000000000..f6feafd61
+index 000000000..231b3b610
 --- /dev/null
 +++ b/library/std/src/sys/thread_local/key/rustauto.rs
-@@ -0,0 +1,49 @@
-+use crate::ptr;
+@@ -0,0 +1,72 @@
 +use crate::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 +use crate::sync::atomic::{Atomic, AtomicPtr, AtomicUsize};
 +use crate::sys::pal;
++use crate::{mem, ptr};
 +
 +pub type Key = usize;
 +pub type Dtor = unsafe extern "C" fn(*mut u8);
@@ -2553,21 +2595,32 @@ index 000000000..f6feafd61
 +const MAX_KEYS: usize = 32;
 +
 +static NEXT_KEY: Atomic<usize> = AtomicUsize::new(1);
++static DTORS: [Atomic<usize>; MAX_KEYS] = [const { AtomicUsize::new(0) }; MAX_KEYS];
 +static SLOTS: [[Atomic<*mut u8>; MAX_KEYS]; MAX_CORES] =
 +    [const { [const { AtomicPtr::new(ptr::null_mut()) }; MAX_KEYS] }; MAX_CORES];
 +
 +#[inline]
-+pub fn create(_dtor: Option<Dtor>) -> Key {
++fn current_core() -> usize {
++    let core = unsafe { pal::_rustauto_core_id() } as usize;
++    if core >= MAX_CORES {
++        rtabort!("rustauto TLS core id out of bounds");
++    }
++    core
++}
++
++#[inline]
++pub fn create(dtor: Option<Dtor>) -> Key {
 +    let key = NEXT_KEY.fetch_add(1, Relaxed);
 +    if key >= MAX_KEYS {
 +        rtabort!("rustauto TLS key limit exceeded");
 +    }
++    DTORS[key].store(dtor.map_or(0, |f| f as usize), Release);
 +    key
 +}
 +
 +#[inline]
 +pub unsafe fn set(key: Key, value: *mut u8) {
-+    let core = (unsafe { pal::_rustauto_core_id() } as usize) & (MAX_CORES - 1);
++    let core = current_core();
 +    if let Some(table) = SLOTS.get(core) {
 +        if let Some(slot) = table.get(key) {
 +            slot.store(value, Release);
@@ -2579,7 +2632,7 @@ index 000000000..f6feafd61
 +
 +#[inline]
 +pub unsafe fn get(key: Key) -> *mut u8 {
-+    let core = (unsafe { pal::_rustauto_core_id() } as usize) & (MAX_CORES - 1);
++    let core = current_core();
 +    if let Some(table) = SLOTS.get(core) {
 +        if let Some(slot) = table.get(key) {
 +            return slot.load(Acquire);
@@ -2589,7 +2642,19 @@ index 000000000..f6feafd61
 +}
 +
 +#[inline]
-+pub unsafe fn destroy(_key: Key) {}
++pub unsafe fn destroy(key: Key) {
++    if key >= MAX_KEYS {
++        return;
++    }
++    let dtor_addr = DTORS[key].swap(0, Acquire);
++    for core in 0..MAX_CORES {
++        let val = SLOTS[core][key].swap(ptr::null_mut(), Acquire);
++        if !val.is_null() && dtor_addr != 0 {
++            let dtor: Dtor = unsafe { mem::transmute(dtor_addr) };
++            unsafe { dtor(val) };
++        }
++    }
++}
 diff --git a/library/std/src/sys/thread_local/mod.rs b/library/std/src/sys/thread_local/mod.rs
 index 1c137e52d..89b9c68bd 100644
 --- a/library/std/src/sys/thread_local/mod.rs

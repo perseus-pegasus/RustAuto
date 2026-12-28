@@ -25,7 +25,7 @@
 ## Phase 2 — Full `core`, `compiler-builtins`, & Direct ELF Emission (Months 4–9)
 - [x] Implement `TriCoreMCCodeEmitter` / `TriCoreELFObjectWriter` and `RH850MCCodeEmitter` / `RH850ELFObjectWriter` with vendor relocations (`R_TRICORE_*`, `R_RH850_*`) and upstream LLD (`rust-lld`) integration.
 - [x] Emit DWARF debug info passing `llvm-dwarfdump --verify` and `gdb-multiarch` source-line checks; [x] verified live DWARF breakpoints and CSA unwinding on AURIX TC4D9XP via **winIDEA / iC7mini** (`scripts/hil-tc4d9-dwarf.py`); [ ] verify interactive `prepare`/`dispose` unwinding on **Renesas CS+ / e² studio / E2 Emulator** hardware (`KB-006`).
-- [x] Compile upstream Rust `core`, `compiler-builtins`, and `alloc` for all 4 `*-unknown-none-eabi` targets (plus full target `std` + `panic=unwind` on 4 `*-unknown-rustauto-eabi` targets; FPU/soft-float, 64-bit math, `memcpy`/`memset`, atomics via `dsync` and `ldl.w`/`stc.w`+`syncm`).
+- [x] Compile upstream Rust `core`, `compiler-builtins`, and `alloc` for all 6 `#![no_std]` targets (4 `*-unknown-none-eabi` + 2 `rh850-*-unknown-none-ccrh`; plus full target `std` + `panic=unwind` on 4 `*-unknown-rustauto-eabi` targets; FPU/soft-float, 64-bit math, `memcpy`/`memset`, atomics via `dsync` and `ldl.w`/`stc.w`+`syncm`).
 - [x] Execute `rustc` `#![no_std]` executables on `qemu-system-tricore` and live **AURIX TC4D9XP** silicon (incl. iLLD / TASKING interop `test-illd-interop.py` 10/10 PASS); [ ] boot RH850 EVB + ISS hardware (`KB-001`).
 
 ---

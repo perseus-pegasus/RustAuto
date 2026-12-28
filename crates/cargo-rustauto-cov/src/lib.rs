@@ -920,9 +920,11 @@ pub fn extract_cargo_executable_from_json(stdout: &str) -> Option<PathBuf> {
     last_exec
 }
 
-/// Parse `rustflags = [...]` under `[target.<triple>]` from a `.cargo/config.toml` string
-/// so invoking `cargo build` with `RUSTFLAGS` does not discard project linker scripts.
+/// Parse `rustflags = [...]` under `[build]` and `[target.<triple>]` from a
+/// `.cargo/config.toml` string so invoking `cargo build` with `CARGO_ENCODED_RUSTFLAGS`
+/// does not discard project linker scripts or global flags.
 pub fn parse_target_rustflags_from_config(config_toml: &str, target: &str) -> Vec<String> {
+    let header_build = "[build]";
     let header_plain = format!("[target.{target}]");
     let header_quoted = format!("[target.\"{target}\"]");
     let mut in_section = false;
@@ -935,7 +937,7 @@ pub fn parse_target_rustflags_from_config(config_toml: &str, target: &str) -> Ve
             continue;
         }
         if line.starts_with('[') && !in_array {
-            in_section = line == header_plain || line == header_quoted;
+            in_section = line == header_build || line == header_plain || line == header_quoted;
             continue;
         }
         if !in_section {
@@ -1016,8 +1018,8 @@ pub fn build_cargo_mcdc_command(cfg: &CliConfig, tc: &ToolchainPaths) -> Command
         cmd.arg("--release");
     }
 
-    // Preserve any target rustflags defined in the project's `.cargo/config.toml`
-    // because setting `RUSTFLAGS` in the environment overrides Cargo config rustflags.
+    // Preserve any `[build]` / `[target.<triple>]` rustflags defined in `.cargo/config.toml`
+    // because setting `CARGO_ENCODED_RUSTFLAGS` overrides Cargo config rustflags.
     let project_dir = cfg
         .manifest_path
         .as_deref()
@@ -1030,14 +1032,29 @@ pub fn build_cargo_mcdc_command(cfg: &CliConfig, tc: &ToolchainPaths) -> Command
     if let Ok(config_txt) = fs::read_to_string(&config_path) {
         flag_parts.extend(parse_target_rustflags_from_config(&config_txt, &cfg.target));
     }
-    if let Ok(existing_flags) = env::var("RUSTFLAGS")
+    if let Ok(encoded) = env::var("CARGO_ENCODED_RUSTFLAGS")
+        && !encoded.is_empty()
+    {
+        for part in encoded.split('\x1f') {
+            if !part.is_empty() {
+                flag_parts.push(part.to_string());
+            }
+        }
+    } else if let Ok(existing_flags) = env::var("RUSTFLAGS")
         && !existing_flags.trim().is_empty()
     {
-        flag_parts.push(existing_flags);
+        flag_parts.extend(existing_flags.split_whitespace().map(str::to_string));
     }
     // Inject stabilized MC/DC instrumentation flags with ZERO unstable `-Z` flags.
-    flag_parts.push("-C instrument-coverage=mcdc -C opt-level=0 -g".to_string());
-    cmd.env("RUSTFLAGS", flag_parts.join(" "));
+    flag_parts.extend([
+        "-C".to_string(),
+        "instrument-coverage=mcdc".to_string(),
+        "-C".to_string(),
+        "opt-level=0".to_string(),
+        "-g".to_string(),
+    ]);
+    cmd.env("CARGO_ENCODED_RUSTFLAGS", flag_parts.join("\x1f"));
+    cmd.env_remove("RUSTFLAGS");
     // Signal MC/DC coverage mode to Cargo build scripts (e.g. `rustauto-cc`).
     cmd.env(ENV_RUSTAUTO_COV_MODE, "mcdc");
     if tc.rustc.is_file() {
@@ -1354,13 +1371,28 @@ pub(crate) fn run_qemu_rsp_session(
             "Z0,{halt_addr:x},{breakpoint_kind}"
         )))
         .map_err(|e| format!("GDB-RSP send breakpoint failed: {e}"))?;
-    let _ = recv_rsp_packet(reader)?;
+    let z0_reply = recv_rsp_packet(reader)?;
+    if z0_reply != "OK" {
+        return Err(format!(
+            "GDB-RSP breakpoint Z0 at 0x{halt_addr:08x} rejected: '{z0_reply}'"
+        ));
+    }
 
     reader
         .get_mut()
         .write_all(&encode_rsp_packet("c"))
         .map_err(|e| format!("GDB-RSP continue failed: {e}"))?;
-    let _ = recv_rsp_packet(reader)?;
+    let c_reply = recv_rsp_packet(reader)?;
+    if c_reply.starts_with('W') || c_reply.starts_with('X') {
+        return Err(format!(
+            "target exited prematurely before halt breakpoint 0x{halt_addr:08x}: '{c_reply}'"
+        ));
+    }
+    if !c_reply.starts_with('S') && !c_reply.starts_with('T') {
+        return Err(format!(
+            "GDB-RSP continue returned unexpected reply (expected stop 'S'/'T'): '{c_reply}'"
+        ));
+    }
 
     let prof_len = match len_source {
         QemuLenSource::TriCoreRegD2 => {
@@ -4622,14 +4654,74 @@ not valid json mentioning \"compiler-artifact\" and \"executable\":\"/bad/path\"
             envs.get(ENV_RUSTAUTO_COV_MODE).map(String::as_str),
             Some("mcdc")
         );
-        let rustflags = envs.get("RUSTFLAGS").expect("RUSTFLAGS set");
-        assert!(rustflags.contains("-C instrument-coverage=mcdc"));
-        assert!(rustflags.contains("-C opt-level=0"));
-        assert!(rustflags.contains("-g"));
+        let rustflags = envs
+            .get("CARGO_ENCODED_RUSTFLAGS")
+            .expect("CARGO_ENCODED_RUSTFLAGS set");
         assert!(
-            !rustflags.contains("-Z"),
-            "RUSTFLAGS must not contain unstable -Z flags: {rustflags}"
+            cmd.get_envs().any(|(k, v)| k == "RUSTFLAGS" && v.is_none()),
+            "RUSTFLAGS must be cleared when CARGO_ENCODED_RUSTFLAGS is set"
         );
+        let parts: Vec<&str> = rustflags.split('\x1f').collect();
+        assert!(
+            parts
+                .windows(2)
+                .any(|w| w == ["-C", "instrument-coverage=mcdc"])
+        );
+        assert!(parts.windows(2).any(|w| w == ["-C", "opt-level=0"]));
+        assert!(parts.contains(&"-g"));
+        assert!(
+            !parts.iter().any(|p| p.starts_with("-Z")),
+            "CARGO_ENCODED_RUSTFLAGS must not contain unstable -Z flags: {parts:?}"
+        );
+    }
+
+    #[test]
+    fn parse_config_includes_build_and_target_rustflags() {
+        let cfg = "\
+[build]
+rustflags = [\"-C\", \"link-arg=-Map=out.map\"]
+[target.tricore-tc162-unknown-none-eabi]
+rustflags = [\"-C\", \"link-arg=-Tmem.x\"]
+";
+        assert_eq!(
+            parse_target_rustflags_from_config(cfg, "tricore-tc162-unknown-none-eabi"),
+            vec!["-C", "link-arg=-Map=out.map", "-C", "link-arg=-Tmem.x"]
+        );
+    }
+
+    #[test]
+    fn run_qemu_rsp_session_rejects_z0_error_and_premature_exit() {
+        let run_mock = |z0_reply: &'static str, c_reply: &'static str| -> Result<Vec<u8>, String> {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let addr = listener.local_addr().unwrap();
+            let srv = thread::spawn(move || {
+                let (stream, _) = listener.accept().unwrap();
+                let mut r = BufReader::new(stream);
+                while let Ok(pkt) = recv_rsp_packet(&mut r) {
+                    if pkt.starts_with("Z0,") {
+                        r.get_mut().write_all(&encode_rsp_packet(z0_reply)).unwrap();
+                        if z0_reply != "OK" {
+                            break;
+                        }
+                    } else if pkt == "c" {
+                        r.get_mut().write_all(&encode_rsp_packet(c_reply)).unwrap();
+                        break;
+                    }
+                }
+            });
+            let client = TcpStream::connect(addr).unwrap();
+            let mut reader = BufReader::new(client);
+            let res =
+                run_qemu_rsp_session(&mut reader, 0x1000, 0x2000, QemuLenSource::TriCoreRegD2, 2);
+            drop(reader);
+            srv.join().unwrap();
+            res
+        };
+
+        let z0_err = run_mock("E01", "T05").unwrap_err();
+        assert!(z0_err.contains("Z0"), "z0_err={z0_err}");
+        let exit_err = run_mock("OK", "W00").unwrap_err();
+        assert!(exit_err.contains("prematurely"), "exit_err={exit_err}");
     }
 
     #[test]

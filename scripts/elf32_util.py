@@ -965,11 +965,20 @@ def _cmd_check_size(args: argparse.Namespace) -> int:
     large_sz = text_size(args.large_elf)
     prefix = f"[{args.label}] " if args.label else ""
     print(f"{prefix}.text* O2={large_sz}B Oz={small_sz}B")
-    if small_sz > large_sz:
-        print(
-            f"ERROR: {prefix}Oz ({small_sz}B) exceeds O2 ({large_sz}B)",
-            file=sys.stderr,
-        )
+    if args.max_delta < 0:
+        raise ValueError(f"--max-delta must be non-negative, got {args.max_delta}")
+    if small_sz > large_sz + args.max_delta:
+        if args.max_delta > 0:
+            print(
+                f"ERROR: {prefix}Oz ({small_sz}B) exceeds O2 ({large_sz}B) "
+                f"+ max-delta ({args.max_delta}B)",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"ERROR: {prefix}Oz ({small_sz}B) exceeds O2 ({large_sz}B)",
+                file=sys.stderr,
+            )
         return 1
     if args.max_small is not None and small_sz > args.max_small:
         print(
@@ -1082,7 +1091,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     p_sz.add_argument("small_elf", nargs="?", help="Path to smaller (-Oz) ELF32")
     p_sz.add_argument("large_elf", nargs="?", help="Path to baseline (-O2) ELF32")
-    p_sz.add_argument("--max-small", type=int, default=None, help="Optional max byte size for small ELF")
+    p_sz.add_argument(
+        "--max-small", type=int, default=None, help="Optional max byte size for small ELF"
+    )
+    p_sz.add_argument(
+        "--max-delta",
+        type=int,
+        default=0,
+        help="Optional max byte overshoot of Oz over O2 (default: 0)",
+    )
     p_sz.add_argument("--label", default="opt-size", help="Label prefix for printed summary")
     p_sz.add_argument(
         "--report",

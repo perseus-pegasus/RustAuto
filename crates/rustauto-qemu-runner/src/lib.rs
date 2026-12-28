@@ -594,6 +594,26 @@ pub fn run_tricore_elf_for_machine_with_rtt(
         )
     })?;
 
+    const MAX_CAPTURED_STDERR_BYTES: usize = 64 * 1024;
+    let stderr_handle = child.stderr.take().map(|mut err_pipe| {
+        thread::spawn(move || {
+            use std::io::Read;
+            let mut kept = Vec::new();
+            let mut buf = [0u8; 4096];
+            while let Ok(n) = err_pipe.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                if kept.len() < MAX_CAPTURED_STDERR_BYTES {
+                    let room = MAX_CAPTURED_STDERR_BYTES - kept.len();
+                    let take = n.min(room);
+                    kept.extend_from_slice(&buf[..take]);
+                }
+            }
+            kept
+        })
+    });
+
     let mut qmp = if rtt_addr.is_some() {
         match (child.stdin.take(), child.stdout.take()) {
             (Some(stdin), Some(stdout)) => QmpSession::handshake(stdin, stdout, rtt_dump_path),
@@ -647,6 +667,9 @@ pub fn run_tricore_elf_for_machine_with_rtt(
 
     let _ = child.kill();
     let _ = child.wait();
+    if let Some(handle) = stderr_handle {
+        let _ = handle.join();
+    }
 
     if tailer.raw_log().is_empty() || stop_pc.is_none() || tailer.d2_value().is_none() {
         tailer.drain(&log_path);

@@ -74,7 +74,7 @@ Hardware: **Infineon AURIX TriBoard TC4X9 (`TC4D9XP`, `CPU_ID = 0x00c0c031`)** v
 | TableGen & Host Workspace | `make verify-tblgen`, `cargo test --workspace` | **PASS** (`TriCore.td`/`RH850.td`, workspace tests incl. `rustauto-stack-analyzer`, `rustauto-profile`, `cargo-rustauto-cov`, `rustauto-qemu-runner`) |
 | Turnkey Cargo MC/DC Workflow | `cargo-rustauto-cov`, `make test-mcdc` | **PASS** (stabilized `-C instrument-coverage=mcdc`, safe `#![no_std]` `rustauto-profile` bounds/streaming/SMP tests, QEMU `tc37x` 4-vector `100.00%` PASS & 3-vector `<100%` negative gate, TC1.8/RH850 G4MH ELF builds, JSON report export) |
 | Upstream Patch Hygiene | `make check-patches` | **PASS** (`llvm-22-rustauto.patch`, `rust-1.101-rustauto.patch`) |
-| `llvm-lit` Regression Suite | `make test-lit` | **26/26 PASS** (incl. `MC/TriCore/illd-isa.s` +11 16-bit opcodes, `CodeGen/{TriCore,RH850}/density-v2.ll`, `abi-sda-relax.ll` aligned `0x05`, `large-frame-subword.ll`, `loop-opt-density.ll`) |
+| `llvm-lit` Regression Suite | `make test-lit` | **62/62 PASS** (incl. `MC/TriCore/illd-isa.s`, `MC/TriCore/bol-offset-range.s`, `MC/RH850/loop-reloc.s`, `CodeGen/RH850/isr-large-frame.ll`, `CodeGen/RH850/dynamic-alloca-align.ll`, `CodeGen/{TriCore,RH850}/density-v2.ll`, `abi-sda-relax.ll` aligned `0x05`, `large-frame-subword.ll`, `loop-opt-density.ll`) |
 | Static Stack & Call-Graph Analyzer | `make test-stack-analyzer` | **PASS** (`rustauto-stack-analyzer` v2: disassembly prologue fallback, ISR preemption-priority nesting + TriCore CSA accounting, JSON `--config`/`--isr`/`stack_overrides`; TriCore `152 B` / `6` CSA, RH850 `160 B`, negative budget & strict checks) |
 | TriCore ISA & AsmParser Parity | `make test-tricore-isa` | **PASS** (TC1.6.2/TC1.8 encodings, `addsc.a`, RC `sh`/`sha`/`and`/`or`/`xor`, BRC `jeq`..`jge.u`, `LOOP16`/`J16`/post-inc/SP-rel/`mov d15` + out-of-range rejection) |
 | C11/C++17 Differential Torture | `make test-c-diff` | **84/84 PASS** (28 tests × `-O0`/`-O2`/`-Oz` on QEMU `tc37x` + `tc49x`/`fxu` ELF+DWARF) |
@@ -83,6 +83,8 @@ Hardware: **Infineon AURIX TriBoard TC4X9 (`TC4D9XP`, `CPU_ID = 0x00c0c031`)** v
 | CMake & Cargo Demos | `make test-cmake-example test-cargo-example test-cargo-std-example test-cargo-c-ffi` | **PASS** (QEMU `tc37x` + multi-target ELF/DWARF) |
 | Target `std` & C++17 Interop | `make test-std test-std-cpp-interop` | **PASS** (QEMU `tc37x` `d2=85`/`66`/`91`, all 4 `*-unknown-rustauto-eabi` ELF/DWARF clean) |
 | Reproducible Packaging | `make package-release package-toolchain` | **PASS** (`cmp -s` bit-identical archive, `MANIFEST.sha256` verified) |
+
+> **Note**: [BENCHMARKS.md](BENCHMARKS.md) and [ABI_INTEROP.md](ABI_INTEROP.md) retain their live **AURIX TC4D9XP** hardware baseline measurements captured on `rustc 1.100.1` until re-run on physical silicon.
 
 ---
 

@@ -20,6 +20,9 @@
 	hvtrap 0
 	ldl.bu [r1], r2
 	addf.s4 wr1, wr2, wr3
+	addi 40000, r1, r2
+	andi 70000, r1, r2
+	movea -40000, r1, r2
 
 # CHECK: error: unsupported RH850 mnemonic: bogus_mnemonic
 # CHECK: error: unsupported RH850 instruction or operands: add
@@ -40,3 +43,6 @@
 # CHECK: error: hvtrap requires +hv target feature
 # CHECK: error: ldl.bu requires +g4mh target feature
 # CHECK: error: addf.s4 requires +simd target feature
+# CHECK: error: addi imm16 expects constant in [-32768, 32767]
+# CHECK: error: andi imm16 expects constant in [0, 65535]
+# CHECK: error: movea imm16 expects constant in [-32768, 32767]

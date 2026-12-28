@@ -1279,6 +1279,8 @@ MatchResult RH850AsmParser::match4Op(SMLoc IDLoc, StringRef Mnemonic,
             return emitInst(Inst, RH850::ADDI32_sda, regOp(Op3), exprOp(Op1));
           return error(Op1.getStartLoc(), "expected constant immediate");
         }
+        if (Imm < -32768 || Imm > 32767)
+          return error(Op1.getStartLoc(), "addi imm16 expects constant in [-32768, 32767]");
         return emitInst(Inst, RH850::ADDI32_ri, regOp(Op3), regOp(Op2), immOp(Imm));
       }
       if (Mnemonic == "rotl") {
@@ -1290,18 +1292,24 @@ MatchResult RH850AsmParser::match4Op(SMLoc IDLoc, StringRef Mnemonic,
       struct Imm16Desc {
         unsigned Opc;
         bool RejectR0;
+        bool Signed;
       };
       Imm16Desc I16 = StringSwitch<Imm16Desc>(Mnemonic)
-                          .Case("andi", {RH850::ANDI32_ri, false})
-                          .Case("ori", {RH850::ORI32_ri, false})
-                          .Case("xori", {RH850::XORI32_ri, false})
-                          .Case("movhi", {RH850::MOVHI32_ri, true})
-                          .Case("movea", {RH850::MOVEA32_ri, true})
-                          .Default({0, false});
+                          .Case("andi", {RH850::ANDI32_ri, false, false})
+                          .Case("ori", {RH850::ORI32_ri, false, false})
+                          .Case("xori", {RH850::XORI32_ri, false, false})
+                          .Case("movhi", {RH850::MOVHI32_ri, true, false})
+                          .Case("movea", {RH850::MOVEA32_ri, true, true})
+                          .Default({0, false, false});
       if (I16.Opc) {
         int64_t Imm = 0;
         if (!Op1.evalConstImm(Imm))
           return error(Op1.getStartLoc(), "expected constant immediate");
+        if (I16.Signed ? (Imm < -32768 || Imm > 32767) : (Imm < 0 || Imm > 65535))
+          return error(Op1.getStartLoc(),
+                       Mnemonic + (I16.Signed
+                                       ? " imm16 expects constant in [-32768, 32767]"
+                                       : " imm16 expects constant in [0, 65535]"));
         if (I16.RejectR0 && Op3.getReg().id() == RH850::R0)
           return error(Op3.getStartLoc(), Mnemonic + " cannot target r0");
         return emitInst(Inst, I16.Opc, regOp(Op3), regOp(Op2), immOp(Imm & 0xFFFF));

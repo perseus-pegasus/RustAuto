@@ -199,8 +199,8 @@ verify_sha256_manifest_parallel() {
 
   local split_dir
   split_dir="$(mktemp -d)"
+  trap 'rm -rf "${split_dir}"' RETURN
   if ! split -n "r/${workers}" "${manifest_abs}" "${split_dir}/chunk_"; then
-    rm -rf "${split_dir}"
     return 1
   fi
 
@@ -223,6 +223,7 @@ verify_sha256_manifest_parallel() {
   done
 
   rm -rf "${split_dir}"
+  trap - RETURN
   return "${rc}"
 }
 
@@ -714,17 +715,20 @@ install_from_archive() {
   else
     local top_manifest
     top_manifest="$(mktemp)"
+    trap 'rm -f "${top_manifest}"' RETURN
     grep -Ev '^[0-9a-fA-F]{64}[[:space:]][[:space:]*]\./toolchain/' "${MANIFEST_FILE}" > "${top_manifest}" || true
     if [[ -s "${top_manifest}" ]]; then
       echo "[install-toolchain] Verifying release archive top-level checksums (${MANIFEST_FILE})..."
       if ! verify_sha256_manifest_parallel "${ROOT_DIR}" "${top_manifest}"; then
         rm -f "${top_manifest}"
+        trap - RETURN
         echo "ERROR: Checksum verification failed against ${MANIFEST_FILE}." >&2
         echo "Re-download or re-extract the release archive and retry. Target prefix '${PREFIX}' was not modified." >&2
         exit 1
       fi
     fi
     rm -f "${top_manifest}"
+    trap - RETURN
   fi
 
   if [[ ! -x "${PREBUILT_DIR}/bin/rustc" ]]; then
@@ -844,7 +848,8 @@ install_from_archive() {
       fi
     else
       rm -f "${stage_manifest}.tmp.$$"
-      cp -pf "${MANIFEST_FILE}" "${stage_manifest}"
+      echo "ERROR: ${MANIFEST_FILE} contains no ./toolchain/ checksum entries; refusing to skip staging verification." >&2
+      exit 1
     fi
 
     for tool in \
@@ -869,14 +874,16 @@ install_from_archive() {
     fi
 
     if [[ -e "${PREFIX}" || -L "${PREFIX}" ]]; then
-      local backup_dir
-      backup_dir="$(mktemp -u "${parent_dir}/.rustauto-old.XXXXXX")"
+      local backup_root
+      backup_root="$(mktemp -d "${parent_dir}/.rustauto-old.XXXXXX")"
+      local backup_dir="${backup_root}/prev"
       mv "${PREFIX}" "${backup_dir}"
       if mv "${STAGE_DIR}" "${PREFIX}"; then
         STAGE_DIR=""
-        rm -rf "${backup_dir}"
+        rm -rf "${backup_root}"
       else
         mv "${backup_dir}" "${PREFIX}" || true
+        rm -rf "${backup_root}"
         echo "ERROR: failed to move staged toolchain into ${PREFIX}; restored previous installation." >&2
         exit 1
       fi

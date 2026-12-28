@@ -972,9 +972,21 @@ impl CompilerKind {
             .and_then(|s| s.to_str())
             .unwrap_or(compiler)
             .to_ascii_lowercase();
-        if name.starts_with("clang++") || name.starts_with("g++") || name == "c++" {
+        if name.starts_with("clang++")
+            || name.ends_with("-clang++")
+            || name.contains("clang++")
+            || name.starts_with("g++")
+            || name.ends_with("-g++")
+            || name == "c++"
+        {
             Self::ClangCxx
-        } else if name.starts_with("clang") || name.starts_with("gcc") || name == "cc" {
+        } else if name.starts_with("clang")
+            || name.ends_with("-clang")
+            || name.contains("clang")
+            || name.starts_with("gcc")
+            || name.ends_with("-gcc")
+            || name == "cc"
+        {
             Self::ClangC
         } else {
             Self::Rustc
@@ -1049,6 +1061,16 @@ pub fn is_safety_target(target: &str) -> bool {
     if let Some(entry) = lookup_target(normalized) {
         return entry.validation_profile == ValidationProfile::SafetyNoStd;
     }
+    if target.ends_with(".json")
+        && let Ok(spec_text) = fs::read_to_string(target)
+        && let Ok(JsonValue::Object(obj)) = parse_json(&spec_text)
+    {
+        let arch = obj.get("arch").and_then(JsonValue::as_str);
+        let os = obj.get("os").and_then(JsonValue::as_str);
+        if matches!(arch, Some("tricore" | "rh850")) && matches!(os, None | Some("none")) {
+            return true;
+        }
+    }
     normalized.ends_with("-unknown-none-eabi") || normalized.ends_with("-unknown-none-ccrh")
 }
 
@@ -1058,7 +1080,10 @@ pub fn is_host_only_target(target: &str) -> bool {
 
 pub fn is_clang_safety_target(target: &str) -> bool {
     let normalized = normalize_target_name(target);
-    normalized.starts_with("tricore-") || normalized.starts_with("rh850-")
+    normalized == "tricore"
+        || normalized == "rh850"
+        || normalized.starts_with("tricore-")
+        || normalized.starts_with("rh850-")
 }
 
 fn read_response_file_checked(
@@ -1421,12 +1446,14 @@ pub fn validate_rustc_args_detailed<S: AsRef<str>>(
     };
 
     let mut target: Option<String> = None;
-    let mut is_proc_macro = false;
+    let mut crate_types: Vec<String> = Vec::new();
     let mut panic_strategy: Option<String> = None;
     let mut opt_level: Option<String> = None;
     let mut overflow_checks: Option<bool> = None;
     let mut debug_assertions: Option<bool> = None;
     let mut debuginfo_enabled = false;
+    let mut target_features: Vec<String> = Vec::new();
+    let mut target_cpu: Option<String> = None;
     let mut remap_path_prefixes: Vec<String> = Vec::new();
     let mut emit_stack_sizes = false;
     let mut disallowed_z_flags: Vec<String> = Vec::new();
@@ -1465,6 +1492,16 @@ pub fn validate_rustc_args_detailed<S: AsRef<str>>(
                     Some(v) => is_debuginfo_enabled(v),
                     None => true,
                 };
+            }
+            "target-feature" => {
+                if let Some(v) = val {
+                    target_features.push(v.to_string());
+                }
+            }
+            "target-cpu" => {
+                if let Some(v) = val {
+                    target_cpu = Some(v.to_string());
+                }
             }
             _ => {}
         }
@@ -1541,15 +1578,19 @@ pub fn validate_rustc_args_detailed<S: AsRef<str>>(
             target = Some(val.to_string());
         } else if arg == "--crate-type" {
             if let Some(next) = expanded_args.get(i + 1) {
-                if next.split(',').any(|t| t == "proc-macro") {
-                    is_proc_macro = true;
+                for t in next.split(',') {
+                    if !t.is_empty() {
+                        crate_types.push(t.to_string());
+                    }
                 }
                 i += 2;
                 continue;
             }
         } else if let Some(val) = arg.strip_prefix("--crate-type=") {
-            if val.split(',').any(|t| t == "proc-macro") {
-                is_proc_macro = true;
+            for t in val.split(',') {
+                if !t.is_empty() {
+                    crate_types.push(t.to_string());
+                }
             }
         } else if arg == "-C" || arg == "--codegen" {
             if let Some(next) = expanded_args.get(i + 1) {
@@ -1587,6 +1628,7 @@ pub fn validate_rustc_args_detailed<S: AsRef<str>>(
         i += 1;
     }
 
+    let is_proc_macro = !crate_types.is_empty() && crate_types.iter().all(|t| t == "proc-macro");
     if (saw_query_print && !saw_non_query_print && !saw_emit_flag) || is_proc_macro {
         return ValidationReport::bypassed(CompilerKind::Rustc, config.profile);
     }
@@ -1608,6 +1650,36 @@ pub fn validate_rustc_args_detailed<S: AsRef<str>>(
         errors.push(format!(
             "unqualified unstable flag '-Z {z_flag}' is disallowed for safety target '{target_val}'; only '-Z emit-stack-sizes' is permitted (see qualification/SAFETY_MANUAL.md Section 2)"
         ));
+    }
+
+    let target_arch = {
+        let norm = normalize_target_name(target_val);
+        if norm.starts_with("tricore") {
+            Some("tricore")
+        } else if norm.starts_with("rh850") {
+            Some("rh850")
+        } else {
+            None
+        }
+    };
+    if let (Some(arch), Some(cpu)) = (target_arch, target_cpu.as_deref())
+        && lookup_arch_cpu(arch, cpu).is_none()
+    {
+        errors.push(format!(
+            "unsupported '-C target-cpu={cpu}' for safety target '{target_val}' (allowed: {})",
+            allowed_arch_cpu_summary()
+        ));
+    }
+    for feat_str in &target_features {
+        if feature_enabled(feat_str, "simd") {
+            let fxu_ok = matches!(target_arch, Some("rh850"))
+                && target_cpu.as_deref() == Some("rh850g4mh-fxu");
+            if !fxu_ok {
+                errors.push(format!(
+                    "'-C target-feature={feat_str}' enables '+simd' which is disallowed on safety target '{target_val}' without '-C target-cpu=rh850g4mh-fxu'"
+                ));
+            }
+        }
     }
 
     match panic_strategy.as_deref() {
@@ -4477,5 +4549,79 @@ mod tests {
                 "expected bypass for {bypass_args:?}"
             );
         }
+    }
+
+    #[test]
+    fn safety_check_blocks_bypass_gaps() {
+        // Prefixed compiler names.
+        assert_eq!(CompilerKind::detect("tricore-clang"), CompilerKind::ClangC);
+        assert_eq!(
+            CompilerKind::detect("rh850-clang++"),
+            CompilerKind::ClangCxx
+        );
+        // Bare clang safety targets.
+        assert!(is_clang_safety_target("tricore"));
+        assert!(is_clang_safety_target("rh850"));
+
+        // Custom .json filename with tricore arch must still be treated as safety target.
+        let tmp = std::env::temp_dir().join(format!(
+            "rustauto-targets-custom-json-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let spec_path = tmp.join("my_ecu.json");
+        fs::write(&spec_path, r#"{"arch":"tricore","os":"none"}"#).unwrap();
+        assert!(is_safety_target(spec_path.to_str().unwrap()));
+        let _ = fs::remove_dir_all(&tmp);
+
+        let cfg = SafetyCheckConfig {
+            profile: SafetyProfile::Debug,
+            ..SafetyCheckConfig::default()
+        };
+        // Mixed --crate-type=proc-macro,bin must NOT bypass validation.
+        let err = validate_rustc_args(
+            &[
+                "--target=tricore-tc162-unknown-none-eabi",
+                "--crate-type=proc-macro,bin",
+            ],
+            &cfg,
+        )
+        .unwrap_err();
+        assert!(err.iter().any(|e| e.contains("panic=abort")), "err={err:?}");
+
+        // Disallowed +simd override via -C target-feature.
+        let simd_err = validate_rustc_args(
+            &[
+                "--target=rh850-g4mh-unknown-none-eabi",
+                "-C",
+                "panic=abort",
+                "-C",
+                "target-feature=+simd",
+            ],
+            &cfg,
+        )
+        .unwrap_err();
+        assert!(
+            simd_err.iter().any(|e| e.contains("+simd")),
+            "simd_err={simd_err:?}"
+        );
+
+        // Unsupported -C target-cpu override.
+        let cpu_err = validate_rustc_args(
+            &[
+                "--target=tricore-tc162-unknown-none-eabi",
+                "-C",
+                "panic=abort",
+                "-C",
+                "target-cpu=invalid_cpu",
+            ],
+            &cfg,
+        )
+        .unwrap_err();
+        assert!(
+            cpu_err.iter().any(|e| e.contains("invalid_cpu")),
+            "cpu_err={cpu_err:?}"
+        );
     }
 }

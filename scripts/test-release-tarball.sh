@@ -91,6 +91,7 @@ if [[ -f "${SHA_FILE}" ]]; then
 fi
 
 CLEAN_ROOT="$(mktemp -d /tmp/rustauto-cleanroom.XXXXXX)"
+export RUSTUP_HOME="${RUSTUP_HOME:-${CLEAN_ROOT}/rustup}"
 LINKED_TOOLCHAIN=0
 LINKED_VERSIONED_NAME=""
 LINKED_UPGRADE_NAME=""

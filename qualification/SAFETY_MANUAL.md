@@ -48,7 +48,7 @@ cmake -DCMAKE_C_COMPILER_LAUNCHER=rustauto-safety-check -DCMAKE_CXX_COMPILER_LAU
   - `rustc` wrapper mode validates both `*-unknown-none-eabi` and `*-unknown-none-ccrh` `#![no_std]` safety targets and passes through host build scripts (`build.rs`), proc-macros, `--print`/`-vV` probes, and `*-unknown-rustauto-eabi` `std` targets untouched.
   - `clang` and `clang++` compiler launcher mode validates `tricore-*` and `rh850-*` C/C++ compilation units (`-O0`/`-O2`/`-Oz`, `-fno-exceptions` and `-fno-rtti` for C++, `-fstack-size-section` and `-ffile-prefix-map=<src>=/src` in release builds, and `-g` in integration builds) while bypassing compiler probes, pure assembly, and link-only invocations.
 - **Profile selection (`RUSTAUTO_SAFETY_PROFILE`)**:
-  - `auto` (default): treats `-C opt-level=0` (`-O0`) as a debug build and `-C opt-level=2` / `-C opt-level=z` / `-O` (`-O2` / `-Oz`) as a release build (requiring `--remap-path-prefix` / `-ffile-prefix-map`, `-Z emit-stack-sizes` / `-fstack-size-section`, and enabled overflow checks for Rust).
+  - `auto` (default): treats `-C opt-level=0` (`-O0`) as a debug build and `-C opt-level=2` / `-C opt-level=z` (`-O2` / `-Oz`, and `-O` for Rust only; Clang rejects bare `-O` as unverified) as a release build (requiring `--remap-path-prefix` / `-ffile-prefix-map`, `-Z emit-stack-sizes` / `-fstack-size-section`, and enabled overflow checks for Rust).
   - `debug`: skips release-only reproducibility and stack-size checks for local development.
   - `integration`: requires DWARF debug info (`-g` / `-C debuginfo=...`) without blocking on release-only flags.
   - `release`: enforces all release safety flags unconditionally.
@@ -75,8 +75,9 @@ undocumented_unsafe_blocks = "deny"
 Run target-aware static linting and formatting directly with the staged RustAuto toolchain (`clippy-driver`, `cargo-clippy`, `rustfmt`, `cargo-fmt`, `rust-src`, `rust-analyzer-proc-macro-srv`, `clangd`, and `clang-tidy` are bundled in the release archive; see `docs/IDE_SETUP.md` for VS Code, `clangd`, and `clang-tidy` templates):
 
 ```bash
-cargo +rustauto fmt --check
-cargo +rustauto clippy --offline --target tricore-tc18-unknown-none-eabi -- -D warnings
+# Using a project rust-toolchain.toml or explicit RUSTC/CARGO from the staged toolchain:
+cargo fmt --check
+cargo clippy --offline --target tricore-tc18-unknown-none-eabi -- -D warnings
 ```
 
 ### Automotive Safety C11 / C++17 Static Analysis (`clang-tidy`)

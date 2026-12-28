@@ -61,8 +61,17 @@ def load_workspace_crates(root: Path) -> list[dict[str, str]]:
     ws_default_version = str(ws_pkg.get("version", "0.1.0"))
     ws_default_license = str(ws_pkg.get("license", DEFAULT_LICENSE))
 
+    candidates = list(workspace.get("members", []))
+    for excluded in workspace.get("exclude", []):
+        if str(excluded).startswith("crates/"):
+            candidates.append(excluded)
+
     crates: list[dict[str, str]] = []
-    for member in sorted(workspace.get("members", [])):
+    seen: set[str] = set()
+    for member in sorted(candidates):
+        if member in seen:
+            continue
+        seen.add(member)
         member_toml = root / member / "Cargo.toml"
         if not member_toml.is_file():
             continue

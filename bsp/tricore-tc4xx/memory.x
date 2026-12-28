@@ -124,7 +124,10 @@ SECTIONS
     LONG(0 + ADDR(.bss));   LONG(SIZEOF(.bss));
     LONG(0 + ADDR(.sbss));  LONG(SIZEOF(.sbss));
     LONG(0 + ADDR(.sbss3)); LONG(SIZEOF(.sbss3));
-    LONG(0 + ADDR(.sbss4)); LONG(SIZEOF(.sbss4));
+    LONG(0 + ADDR(.sbss4));           LONG(SIZEOF(.sbss4));
+    LONG(0 + ADDR(.zbss));            LONG(SIZEOF(.zbss));
+    LONG(0 + ADDR(__llvm_prf_cnts));  LONG(SIZEOF(__llvm_prf_cnts));
+    LONG(0 + ADDR(__llvm_prf_bits));  LONG(SIZEOF(__llvm_prf_bits));
     LONG(-1); LONG(-1);
   } > PFLASH00
 
@@ -136,6 +139,7 @@ SECTIONS
     LONG(LOADADDR(.sdata));     LONG(0 + ADDR(.sdata));     LONG(SIZEOF(.sdata));
     LONG(LOADADDR(.sdata3));    LONG(0 + ADDR(.sdata3));    LONG(SIZEOF(.sdata3));
     LONG(LOADADDR(.sdata4));    LONG(0 + ADDR(.sdata4));    LONG(SIZEOF(.sdata4));
+    LONG(LOADADDR(.zdata));     LONG(0 + ADDR(.zdata));     LONG(SIZEOF(.zdata));
     LONG(-1); LONG(-1); LONG(-1);
   } > PFLASH00
 
@@ -153,14 +157,26 @@ SECTIONS
     PROVIDE(__stop___llvm_prf_data = .);
   } > PFLASH00
 
-  __llvm_prf_cnts : ALIGN(8)
+  .zdata : ALIGN(4)
+  {
+    *(.zdata .zdata.*)
+    . = ALIGN(4);
+  } > DSPR0 AT > PFLASH00
+
+  .zbss (NOLOAD) : ALIGN(4)
+  {
+    *(.zbss .zbss.*)
+    . = ALIGN(4);
+  } > DSPR0
+
+  __llvm_prf_cnts (NOLOAD) : ALIGN(8)
   {
     PROVIDE(__start___llvm_prf_cnts = .);
     KEEP(*(__llvm_prf_cnts))
     PROVIDE(__stop___llvm_prf_cnts = .);
   } > DSPR0
 
-  __llvm_prf_bits : ALIGN(8)
+  __llvm_prf_bits (NOLOAD) : ALIGN(8)
   {
     PROVIDE(__start___llvm_prf_bits = .);
     KEEP(*(__llvm_prf_bits))

@@ -189,6 +189,18 @@ SECTIONS
     PROVIDE(__stop___llvm_prf_names = .);
   } > PFLASH0
 
+  .zdata : ALIGN(4)
+  {
+    *(.zdata .zdata.*)
+    . = ALIGN(4);
+  } > DSPR0 AT > PFLASH0
+
+  .zbss (NOLOAD) : ALIGN(4)
+  {
+    *(.zbss .zbss.*)
+    . = ALIGN(4);
+  } > DSPR0
+
   __llvm_prf_data : ALIGN(8)
   {
     PROVIDE(__start___llvm_prf_data = .);
@@ -268,18 +280,6 @@ SECTIONS
     *(.sbss4 .sbss4.*)
     . = ALIGN(4);
     __SBSS4_END = .;
-  } > DSPR0
-
-  .zdata : ALIGN(4)
-  {
-    *(.zdata .zdata.*)
-    . = ALIGN(4);
-  } > DSPR0 AT > PFLASH0
-
-  .zbss (NOLOAD) : ALIGN(4)
-  {
-    *(.zbss .zbss.*)
-    . = ALIGN(4);
   } > DSPR0
 
   .data : ALIGN(4)

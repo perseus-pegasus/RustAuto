@@ -394,6 +394,31 @@ fn validate_config_symbols(
 
 const SHF_WRITE: u32 = 0x1;
 const SHF_ALLOC: u32 = 0x2;
+const STT_SECTION: u8 = 3;
+
+/// Return the byte length (2, 4, or 6) of the RH850 instruction at `off`
+/// (assuming `PREPARE32` and 32-bit `jarl`/`jr` forms were checked first when needed).
+fn rh850_insn_len(code: &[u8], off: usize) -> usize {
+    if off + 2 > code.len() {
+        return 2;
+    }
+    let hw0 = u16::from_le_bytes([code[off], code[off + 1]]);
+    let hi_bits = (hw0 & 0x07E0) >> 5;
+    let is_disp23_48 = off + 4 <= code.len()
+        && ((hw0 & 0xFFE0) == 0x07A0 || (hw0 & 0xFFE0) == 0x0780)
+        && (u16::from_le_bytes([code[off + 2], code[off + 3]]) & 1) == 1;
+    let is_48 = (hw0 & 0xFFE0) == 0x0620
+        || (hw0 & 0x07FF) == 0x02E0
+        || ((hw0 & 0x07C0) == 0x0600 && (hw0 & 0x1F) != 0)
+        || is_disp23_48;
+    if is_48 && off + 6 <= code.len() {
+        6
+    } else if (hi_bits >= 0x30 || (hw0 & 0x0780) == 0x0780) && off + 4 <= code.len() {
+        4
+    } else {
+        2
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum RegProv {
@@ -958,18 +983,8 @@ pub fn decode_rh850_calls_with_rodata(
             _ => {}
         }
 
-        // Advance conservatively by instruction width (2 bytes for most RH850 forms).
-        let hi_bits = (hw0 & 0x07E0) >> 5;
-        let is_48 = (hw0 & 0xFFE0) == 0x0620
-            || (hw0 & 0x07FF) == 0x02E0
-            || (hw0 & 0x07C0) == 0x0600 && (hw0 & 0x1F) != 0;
-        if is_48 && off + 6 <= code.len() {
-            off += 6;
-        } else if (hi_bits >= 0x30 || (hw0 & 0x0780) == 0x0780) && off + 4 <= code.len() {
-            off += 4;
-        } else {
-            off += 2;
-        }
+        // Advance conservatively by instruction width (2, 4, or 6 bytes).
+        off += rh850_insn_len(code, off);
     }
 }
 
@@ -1025,14 +1040,6 @@ pub fn detect_rh850_dynamic_stack(code: &[u8]) -> bool {
     let mut off = 0usize;
     while off + 2 <= code.len() {
         let hw0 = u16::from_le_bytes([code[off], code[off + 1]]);
-        // 48-bit jarl/jr disp32 or mov imm32
-        let is_48 = (hw0 & 0x07FF) == 0x0620
-            || (hw0 & 0x07FF) == 0x02E0
-            || (hw0 & 0x07C0) == 0x0600 && (hw0 & 0x1F) != 0;
-        if is_48 && off + 6 <= code.len() {
-            off += 6;
-            continue;
-        }
         // 32-bit PREPARE32 / DISPOSE32 / jarl / jr disp22
         if off + 4 <= code.len() {
             let hw1 = u16::from_le_bytes([code[off + 2], code[off + 3]]);
@@ -1046,7 +1053,7 @@ pub fn detect_rh850_dynamic_stack(code: &[u8]) -> bool {
                 continue;
             }
             if ((hw0 & 0xFFE0) == 0x07E0 && (hw1 & 0x07FF) == 0x0160) || (hw0 & 0x07C0) == 0x0780 {
-                off += 4;
+                off += rh850_insn_len(code, off);
                 continue;
             }
             let op6 = (hw0 >> 5) & 0x3F;
@@ -1060,9 +1067,9 @@ pub fn detect_rh850_dynamic_stack(code: &[u8]) -> bool {
                 off += 4;
                 continue;
             }
-            let hi_bits = (hw0 & 0x07E0) >> 5;
-            if hi_bits >= 0x30 || (hw0 & 0x0780) == 0x0780 {
-                off += 4;
+            let len = rh850_insn_len(code, off);
+            if len > 2 {
+                off += len;
                 continue;
             }
         }
@@ -1753,17 +1760,7 @@ pub fn estimate_rh850_frame_bytes(code: &[u8]) -> Option<u64> {
         } else if (hw0 & 0x07C0) == 0x0780 {
             break;
         }
-        let hi_bits = (hw0 & 0x07E0) >> 5;
-        let is_48 = (hw0 & 0x07FF) == 0x0620
-            || (hw0 & 0x07FF) == 0x02E0
-            || (hw0 & 0x07C0) == 0x0600 && (hw0 & 0x1F) != 0;
-        if is_48 && off + 6 <= code.len() {
-            off += 6;
-        } else if (hi_bits >= 0x30 || (hw0 & 0x0780) == 0x0780) && off + 4 <= code.len() {
-            off += 4;
-        } else {
-            off += 2;
-        }
+        off += rh850_insn_len(code, off);
     }
     if found { Some(frame) } else { None }
 }
@@ -1965,6 +1962,7 @@ pub fn analyze_elf_with_config(
     let mut funcs: BTreeMap<String, FuncInfo> = BTreeMap::new();
     let mut func_shndx: HashMap<String, usize> = HashMap::new();
     let mut addr_to_func: BTreeMap<u32, String> = BTreeMap::new();
+    let mut sec_off_to_func: HashMap<(usize, u32), String> = HashMap::new();
     for sym in &syms {
         if sym.st_type() == STT_FUNC
             && !sym.name.is_empty()
@@ -1983,12 +1981,36 @@ pub fn analyze_elf_with_config(
             } else {
                 sym.st_value
             };
-            addr_to_func
-                .entry(abs_addr)
-                .or_insert_with(|| sym.name.clone());
-            func_shndx.entry(sym.name.clone()).or_insert(sec_idx);
-            funcs.entry(sym.name.clone()).or_insert_with(|| FuncInfo {
-                name: sym.name.clone(),
+            if let Some(existing) = sec_off_to_func.get(&(sec_idx, sym.st_value))
+                && funcs.get(existing).is_some_and(|f| f.name == sym.name)
+            {
+                continue;
+            }
+            let key = if let Some(existing) = funcs.get(&sym.name) {
+                if existing.addr == abs_addr && func_shndx.get(&sym.name) == Some(&sec_idx) {
+                    sym.name.clone()
+                } else {
+                    let disambig = if existing.addr != abs_addr {
+                        format!("{}@0x{:x}", sym.name, abs_addr)
+                    } else {
+                        format!("{}@sec{sec_idx}", sym.name)
+                    };
+                    if funcs.contains_key(&disambig) {
+                        format!("{}@sec{sec_idx}+0x{:x}", sym.name, sym.st_value)
+                    } else {
+                        disambig
+                    }
+                }
+            } else {
+                sym.name.clone()
+            };
+            sec_off_to_func
+                .entry((sec_idx, sym.st_value))
+                .or_insert_with(|| key.clone());
+            addr_to_func.entry(abs_addr).or_insert_with(|| key.clone());
+            func_shndx.entry(key.clone()).or_insert(sec_idx);
+            funcs.entry(key.clone()).or_insert_with(|| FuncInfo {
+                name: key,
                 addr: abs_addr,
                 size: sym.st_size,
                 frame_bytes: 0,
@@ -2011,7 +2033,7 @@ pub fn analyze_elf_with_config(
         .enumerate()
         .filter_map(|(idx, sh)| (sh.name == ".stack_sizes").then_some(idx))
         .collect();
-    let mut relas_by_sec: HashMap<usize, BTreeMap<u32, u32>> = HashMap::new();
+    let mut relas_by_sec: HashMap<usize, BTreeMap<u32, (u32, i32)>> = HashMap::new();
     for sh in &sections {
         if sh.sh_type == SHT_RELA && sh.sh_entsize >= 12 {
             let target_sec = sh.sh_info as usize;
@@ -2031,8 +2053,13 @@ pub fn analyze_elf_with_config(
                     pos.checked_add(4)
                         .ok_or_else(|| "truncated .rela section".to_string())?,
                 )?;
+                let r_addend = read_u32_le(
+                    bytes,
+                    pos.checked_add(8)
+                        .ok_or_else(|| "truncated .rela section".to_string())?,
+                )? as i32;
                 let sym_idx = r_info >> 8;
-                map.insert(r_offset, sym_idx);
+                map.insert(r_offset, (sym_idx, r_addend));
             }
         }
     }
@@ -2049,17 +2076,24 @@ pub fn analyze_elf_with_config(
             let addr = read_u32_le(data, pos)?;
             pos += 4;
             let frame_sz = decode_uleb128(data, &mut pos)?;
-            let target_name = if let Some(sym_idx) = rela_map.and_then(|m| m.get(&entry_off)) {
-                syms.get(*sym_idx as usize).and_then(|s| {
-                    if !s.name.is_empty() {
-                        Some(s.name.clone())
-                    } else {
-                        None
-                    }
-                })
-            } else {
-                addr_to_func.get(&addr).cloned()
-            };
+            let target_name =
+                if let Some(&(sym_idx, r_addend)) = rela_map.and_then(|m| m.get(&entry_off)) {
+                    syms.get(sym_idx as usize).and_then(|s| {
+                        if s.st_type() == STT_SECTION || s.name.is_empty() {
+                            let target_off = (r_addend as u32).wrapping_add(addr);
+                            sec_off_to_func
+                                .get(&(s.st_shndx as usize, target_off))
+                                .cloned()
+                        } else {
+                            sec_off_to_func
+                                .get(&(s.st_shndx as usize, s.st_value))
+                                .cloned()
+                                .or_else(|| Some(s.name.clone()))
+                        }
+                    })
+                } else {
+                    addr_to_func.get(&addr).cloned()
+                };
             if let Some(name) = target_name
                 && let Some(fi) = funcs.get_mut(&name)
             {
@@ -4846,5 +4880,36 @@ mod tests {
             .unwrap();
         assert_eq!(res_a2.stack_bytes, 32 + 1024);
         assert!(res_a2.has_cycle);
+    }
+
+    #[test]
+    fn test_rh850_insn_len_handles_disp23_48bit() {
+        // LD48_dw: hw0 = 0x07A0 | r1, hw1 = (r3 << 11) | 0b01001, hw2 = disp[22:7]
+        let ld48 = [0xA6u8, 0x07, 0x09, 0x00, 0x00, 0x00];
+        assert_eq!(rh850_insn_len(&ld48, 0), 6);
+        // ST48_dw: hw0 = 0x07A0 | r1, hw1 = (r3 << 11) | 0b01111, hw2 = disp[22:7]
+        let st48 = [0xA6u8, 0x07, 0x0F, 0x00, 0x00, 0x00];
+        assert_eq!(rh850_insn_len(&st48, 0), 6);
+        // 32-bit JR disp22: hw0 = 0x0780, hw1 = 0x0000 (bit0 == 0)
+        let jr32 = [0x80u8, 0x07, 0x00, 0x00, 0x00, 0x00];
+        assert_eq!(rh850_insn_len(&jr32, 0), 4);
+        // 16-bit NOP: 0x0000
+        let nop16 = [0x00u8, 0x00];
+        assert_eq!(rh850_insn_len(&nop16, 0), 2);
+    }
+
+    #[test]
+    fn test_duplicate_static_func_names_disambiguated() {
+        let mut eb = ElfBuilder::new(EM_TRICORE);
+        eb.add_func("helper", &[0x20, 0x10, 0x00, 0x90]);
+        eb.add_func("helper", &[0x20, 0x20, 0x00, 0x90]);
+        let elf = eb.build();
+        let report = analyze_elf_with_config(&elf, &AnalyzerConfig::default()).unwrap();
+        assert_eq!(
+            report.functions.len(),
+            2,
+            "duplicate static symbols must not collide: {:?}",
+            report.functions.keys().collect::<Vec<_>>()
+        );
     }
 }

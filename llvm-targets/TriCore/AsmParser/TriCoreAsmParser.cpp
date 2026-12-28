@@ -391,6 +391,8 @@ MatchResult TriCoreAsmParser::matchLoad(SMLoc IDLoc, StringRef Mnemonic,
     return error(Mem.getStartLoc(), "expected constant offset");
 
   unsigned Opc = 0;
+  bool HasBol = false;
+  unsigned BolOpc = 0;
   if (Dst.isDataReg()) {
     if (Mem.getMemBase() == TriCore::A15) {
       unsigned Opc16 = 0;
@@ -410,6 +412,14 @@ MatchResult TriCoreAsmParser::matchLoad(SMLoc IDLoc, StringRef Mnemonic,
               .Case("ld.h", TriCore::LD32_h)
               .Case("ld.hu", TriCore::LD32_hu)
               .Default(0);
+    BolOpc = StringSwitch<unsigned>(Mnemonic)
+                 .Case("ld.w", TriCore::LD32_w_bol)
+                 .Case("ld.b", TriCore::LD32_b_bol)
+                 .Case("ld.bu", TriCore::LD32_bu_bol)
+                 .Case("ld.h", TriCore::LD32_h_bol)
+                 .Case("ld.hu", TriCore::LD32_hu_bol)
+                 .Default(0);
+    HasBol = BolOpc != 0;
   } else if (Dst.isAddrReg() && Mnemonic == "ld.a") {
     if (Dst.getReg() == TriCore::A15 && Mem.getMemBase() == TriCore::A10 &&
         Off >= 0 && Off <= 1020 && (Off & 3) == 0)
@@ -418,12 +428,21 @@ MatchResult TriCoreAsmParser::matchLoad(SMLoc IDLoc, StringRef Mnemonic,
         (Off & 3) == 0)
       return emitInst(Inst, TriCore::LD16_a_a15, regOp(Dst), immOp(Off));
     Opc = TriCore::LD32_a;
+    BolOpc = TriCore::LD32_a_bol;
+    HasBol = true;
   } else if (Dst.isExtReg() && Mnemonic == "ld.d") {
     Opc = TriCore::LD32_d;
   }
 
   if (!Opc)
     return error(IDLoc, "unsupported TriCore load: " + Mnemonic);
+  if (!isInt<10>(Off)) {
+    if (HasBol && isInt<16>(Off))
+      return emitInst(Inst, BolOpc, regOp(Dst), baseOp(Mem), immOp(Off));
+    return error(Mem.getStartLoc(),
+                 Mnemonic + " offset out of range" +
+                     (HasBol ? " (expected simm16)" : " (expected simm10)"));
+  }
   return emitInst(Inst, Opc, regOp(Dst), baseOp(Mem), immOp(Off));
 }
 
@@ -442,15 +461,25 @@ MatchResult TriCoreAsmParser::matchStore(SMLoc IDLoc, StringRef Mnemonic,
     SwapOpc = TriCore::CMPSWAP32_w;
   else if (Mnemonic == "swapmsk.w" && Src.isExtReg())
     SwapOpc = TriCore::SWAPMSK32_w;
-  if (SwapOpc)
+  if (SwapOpc) {
+    if (!isInt<10>(Off))
+      return error(Mem.getStartLoc(),
+                   Mnemonic + " offset out of range (expected simm10)");
     return emitInst(Inst, SwapOpc, regOp(Src), baseOp(Mem), immOp(Off),
                     regOp(Src));
+  }
 
-  if (Mnemonic == "ldmst" && Src.isExtReg())
+  if (Mnemonic == "ldmst" && Src.isExtReg()) {
+    if (!isInt<10>(Off))
+      return error(Mem.getStartLoc(),
+                   Mnemonic + " offset out of range (expected simm10)");
     return emitInst(Inst, TriCore::LDMST32, baseOp(Mem), immOp(Off),
                     regOp(Src));
+  }
 
   unsigned Opc = 0;
+  bool HasBol = false;
+  unsigned BolOpc = 0;
   if (Src.isDataReg()) {
     if (Mem.getMemBase() == TriCore::A15) {
       unsigned Opc16 = 0;
@@ -468,6 +497,12 @@ MatchResult TriCoreAsmParser::matchStore(SMLoc IDLoc, StringRef Mnemonic,
               .Case("st.b", TriCore::ST32_b)
               .Case("st.h", TriCore::ST32_h)
               .Default(0);
+    BolOpc = StringSwitch<unsigned>(Mnemonic)
+                 .Case("st.w", TriCore::ST32_w_bol)
+                 .Case("st.b", TriCore::ST32_b_bol)
+                 .Case("st.h", TriCore::ST32_h_bol)
+                 .Default(0);
+    HasBol = BolOpc != 0;
   } else if (Src.isAddrReg() && Mnemonic == "st.a") {
     if (Src.getReg() == TriCore::A15 && Mem.getMemBase() == TriCore::A10 &&
         Off >= 0 && Off <= 1020 && (Off & 3) == 0)
@@ -476,12 +511,21 @@ MatchResult TriCoreAsmParser::matchStore(SMLoc IDLoc, StringRef Mnemonic,
         (Off & 3) == 0)
       return emitInst(Inst, TriCore::ST16_a_a15, immOp(Off), regOp(Src));
     Opc = TriCore::ST32_a;
+    BolOpc = TriCore::ST32_a_bol;
+    HasBol = true;
   } else if (Src.isExtReg() && Mnemonic == "st.d") {
     Opc = TriCore::ST32_d;
   }
 
   if (!Opc)
     return error(IDLoc, "unsupported TriCore store: " + Mnemonic);
+  if (!isInt<10>(Off)) {
+    if (HasBol && isInt<16>(Off))
+      return emitInst(Inst, BolOpc, baseOp(Mem), immOp(Off), regOp(Src));
+    return error(Mem.getStartLoc(),
+                 Mnemonic + " offset out of range" +
+                     (HasBol ? " (expected simm16)" : " (expected simm10)"));
+  }
   return emitInst(Inst, Opc, baseOp(Mem), immOp(Off), regOp(Src));
 }
 

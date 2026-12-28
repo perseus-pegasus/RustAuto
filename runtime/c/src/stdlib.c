@@ -408,6 +408,12 @@ static int digit_val(int c) {
 }
 
 unsigned long strtoul(const char *nptr, char **endptr, int base) {
+  if (base != 0 && (base < 2 || base > 36)) {
+    errno = EINVAL;
+    if (endptr)
+      *endptr = (char *)nptr;
+    return 0;
+  }
   const char *s = nptr;
   while (isspace((unsigned char)*s))
     ++s;
@@ -419,7 +425,7 @@ unsigned long strtoul(const char *nptr, char **endptr, int base) {
     ++s;
   }
   if (base == 0) {
-    if (*s == '0' && (s[1] == 'x' || s[1] == 'X')) {
+    if (*s == '0' && (s[1] == 'x' || s[1] == 'X') && digit_val((unsigned char)s[2]) < 16) {
       base = 16;
       s += 2;
     } else if (*s == '0') {
@@ -427,7 +433,8 @@ unsigned long strtoul(const char *nptr, char **endptr, int base) {
     } else {
       base = 10;
     }
-  } else if (base == 16 && *s == '0' && (s[1] == 'x' || s[1] == 'X')) {
+  } else if (base == 16 && *s == '0' && (s[1] == 'x' || s[1] == 'X') &&
+             digit_val((unsigned char)s[2]) < 16) {
     s += 2;
   }
   unsigned long acc = 0;
@@ -457,6 +464,12 @@ unsigned long strtoul(const char *nptr, char **endptr, int base) {
 }
 
 long strtol(const char *nptr, char **endptr, int base) {
+  if (base != 0 && (base < 2 || base > 36)) {
+    errno = EINVAL;
+    if (endptr)
+      *endptr = (char *)nptr;
+    return 0;
+  }
   const char *s = nptr;
   while (isspace((unsigned char)*s))
     ++s;
@@ -468,7 +481,7 @@ long strtol(const char *nptr, char **endptr, int base) {
     ++s;
   }
   if (base == 0) {
-    if (*s == '0' && (s[1] == 'x' || s[1] == 'X')) {
+    if (*s == '0' && (s[1] == 'x' || s[1] == 'X') && digit_val((unsigned char)s[2]) < 16) {
       base = 16;
       s += 2;
     } else if (*s == '0') {
@@ -476,7 +489,8 @@ long strtol(const char *nptr, char **endptr, int base) {
     } else {
       base = 10;
     }
-  } else if (base == 16 && *s == '0' && (s[1] == 'x' || s[1] == 'X')) {
+  } else if (base == 16 && *s == '0' && (s[1] == 'x' || s[1] == 'X') &&
+             digit_val((unsigned char)s[2]) < 16) {
     s += 2;
   }
   unsigned long ub = (unsigned long)base;
@@ -503,6 +517,8 @@ long strtol(const char *nptr, char **endptr, int base) {
     errno = ERANGE;
     return neg ? LONG_MIN : LONG_MAX;
   }
+  if (neg && acc == (unsigned long)LONG_MAX + 1UL)
+    return LONG_MIN;
   return neg ? -(long)acc : (long)acc;
 }
 

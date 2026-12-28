@@ -128,37 +128,66 @@ static void fmt_float(OutBuf *o, double val, int width, int prec, int left,
     return;
   }
 
-  unsigned long long ipart = (unsigned long long)aval;
-  double frac = aval - (double)ipart;
-  double scale = 1.0;
-  for (int i = 0; i < prec; ++i)
-    scale *= 10.0;
-  unsigned long long fpart = (unsigned long long)(frac * scale + 0.5);
-  unsigned long long fmax = (unsigned long long)scale;
-  if (fpart >= fmax && prec > 0) {
-    fpart -= fmax;
-    ++ipart;
-  } else if (prec == 0 && frac >= 0.5) {
-    ++ipart;
-  }
-
-  char ibuf[32];
-  int ilen = fmt_u64_dec(ibuf, ipart);
+  char ibuf[320];
+  int ilen = 0;
   char fbuf[16];
-  if (prec <= 9) {
-    uint32_t f32 = (uint32_t)fpart;
-    for (int i = prec - 1; i >= 0; --i) {
-      uint32_t q = f32 / 10u;
-      uint32_t r = f32 - q * 10u;
-      fbuf[i] = (char)('0' + (int)r);
-      f32 = q;
+  if (aval >= 18446744073709551616.0) {
+    /* Extract integer digits without (unsigned long long)aval overflow UB. */
+    double rem = aval;
+    double p10 = 1.0;
+    int exp10 = 0;
+    while (p10 * 10.0 <= rem && exp10 < 308) {
+      p10 *= 10.0;
+      ++exp10;
     }
+    while (exp10 >= 0 && ilen < (int)sizeof(ibuf)) {
+      int digit = 0;
+      while (rem >= p10 && digit < 9) {
+        rem -= p10;
+        ++digit;
+      }
+      ibuf[ilen++] = (char)('0' + digit);
+      p10 /= 10.0;
+      --exp10;
+    }
+    for (int l = 0, r = ilen - 1; l < r; ++l, --r) {
+      char tmp_c = ibuf[l];
+      ibuf[l] = ibuf[r];
+      ibuf[r] = tmp_c;
+    }
+    for (int i = 0; i < prec; ++i)
+      fbuf[i] = '0';
   } else {
-    for (int i = prec - 1; i >= 0; --i) {
-      unsigned long long q = fpart / 10ULL;
-      unsigned int r = (unsigned int)(fpart - q * 10ULL);
-      fbuf[i] = (char)('0' + (int)r);
-      fpart = q;
+    unsigned long long ipart = (unsigned long long)aval;
+    double frac = aval - (double)ipart;
+    double scale = 1.0;
+    for (int i = 0; i < prec; ++i)
+      scale *= 10.0;
+    unsigned long long fpart = (unsigned long long)(frac * scale + 0.5);
+    unsigned long long fmax = (unsigned long long)scale;
+    if (fpart >= fmax && prec > 0) {
+      fpart -= fmax;
+      ++ipart;
+    } else if (prec == 0 && frac >= 0.5) {
+      ++ipart;
+    }
+
+    ilen = fmt_u64_dec(ibuf, ipart);
+    if (prec <= 9) {
+      uint32_t f32 = (uint32_t)fpart;
+      for (int i = prec - 1; i >= 0; --i) {
+        uint32_t q = f32 / 10u;
+        uint32_t r = f32 - q * 10u;
+        fbuf[i] = (char)('0' + (int)r);
+        f32 = q;
+      }
+    } else {
+      for (int i = prec - 1; i >= 0; --i) {
+        unsigned long long q = fpart / 10ULL;
+        unsigned int r = (unsigned int)(fpart - q * 10ULL);
+        fbuf[i] = (char)('0' + (int)r);
+        fpart = q;
+      }
     }
   }
 
@@ -295,7 +324,7 @@ static int vformat_out(OutBuf *op, const char *fmt, va_list ap) {
       else if (len_mod == 1)
         sval = va_arg(ap, long);
       else if (len_mod == 3)
-        sval = (long long)va_arg(ap, size_t);
+        sval = (long long)va_arg(ap, ptrdiff_t);
       else
         sval = va_arg(ap, int);
       if (sval < 0) {

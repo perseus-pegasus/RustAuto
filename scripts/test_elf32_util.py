@@ -620,6 +620,50 @@ class TestElf32Util(unittest.TestCase):
                 ),
                 0,
             )
+            self.assertEqual(
+                elf32_util.main(
+                    [
+                        "check-size",
+                        str(large),
+                        str(small),
+                        "--max-delta",
+                        "24",
+                        "--max-small",
+                        "48",
+                        "--label",
+                        "delta-ok",
+                    ]
+                ),
+                0,
+            )
+            self.assertEqual(
+                elf32_util.main(
+                    [
+                        "check-size",
+                        str(large),
+                        str(small),
+                        "--max-delta",
+                        "23",
+                        "--label",
+                        "delta-fail",
+                    ]
+                ),
+                1,
+            )
+            self.assertEqual(
+                elf32_util.main(
+                    [
+                        "check-size",
+                        str(small),
+                        str(large),
+                        "--max-delta",
+                        "-1",
+                        "--label",
+                        "neg-delta",
+                    ]
+                ),
+                1,
+            )
 
     def test_load_segments_rejects_filesz_exceeding_memsz_and_truncated_payload(self) -> None:
         # TC4D9 DSPR0 upper limit bypass: p_paddr=0x70037FF0, p_memsz=4, p_filesz=0x100

@@ -108,11 +108,68 @@ float fmaf(float x, float y, float z) { return x * y + z; }
 double fma(double x, double y, double z) { return x * y + z; }
 
 double fmod(double x, double y) {
-  if (isnan(x) || isnan(y) || isinf(x) || y == 0.0)
+  uint64_t ux = f64_to_u64(x);
+  uint64_t uy = f64_to_u64(y);
+  uint64_t sx = ux & 0x8000000000000000ULL;
+  uint64_t ax = ux & 0x7FFFFFFFFFFFFFFFULL;
+  uint64_t ay = uy & 0x7FFFFFFFFFFFFFFFULL;
+
+  if (ay == 0ULL || ax >= 0x7FF0000000000000ULL || ay > 0x7FF0000000000000ULL)
     return (double)NAN;
-  if (isinf(y))
+  if (ax <= ay) {
+    if (ax == ay)
+      return u64_to_f64(sx);
     return x;
-  return x - trunc(x / y) * y;
+  }
+
+  int ex = (int)(ax >> 52);
+  uint64_t ix;
+  if (ex == 0) {
+    ex = 1;
+    ix = ax;
+    while ((ix & 0x0010000000000000ULL) == 0ULL) {
+      ix <<= 1;
+      --ex;
+    }
+  } else {
+    ix = (ax & 0x000FFFFFFFFFFFFFULL) | 0x0010000000000000ULL;
+  }
+
+  int ey = (int)(ay >> 52);
+  uint64_t iy;
+  if (ey == 0) {
+    ey = 1;
+    iy = ay;
+    while ((iy & 0x0010000000000000ULL) == 0ULL) {
+      iy <<= 1;
+      --ey;
+    }
+  } else {
+    iy = (ay & 0x000FFFFFFFFFFFFFULL) | 0x0010000000000000ULL;
+  }
+
+  int n = ex - ey;
+  while (n > 0) {
+    if (ix >= iy)
+      ix -= iy;
+    if (ix == 0ULL)
+      return u64_to_f64(sx);
+    ix <<= 1;
+    --n;
+  }
+  if (ix >= iy)
+    ix -= iy;
+  if (ix == 0ULL)
+    return u64_to_f64(sx);
+
+  while ((ix & 0x0010000000000000ULL) == 0ULL) {
+    ix <<= 1;
+    --ey;
+  }
+  if (ey >= 1)
+    return u64_to_f64(sx | ((uint64_t)ey << 52) | (ix & 0x000FFFFFFFFFFFFFULL));
+  ix >>= (1 - ey);
+  return u64_to_f64(sx | ix);
 }
 
 float fmodf(float x, float y) {

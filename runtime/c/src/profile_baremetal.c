@@ -121,7 +121,59 @@ __atomic_fetch_add_8(volatile uint64_t *ptr, uint64_t val, int memorder) {
   rustauto_prof_unlock(irq_state);
   return old;
 }
+
+__attribute__((weak)) uint64_t
+__atomic_load_8(const volatile uint64_t *ptr, int memorder) {
+  (void)memorder;
+  uint32_t irq_state = rustauto_prof_lock();
+  uint64_t val = *ptr;
+  rustauto_prof_unlock(irq_state);
+  return val;
+}
+
+__attribute__((weak)) void
+__atomic_store_8(volatile uint64_t *ptr, uint64_t val, int memorder) {
+  (void)memorder;
+  uint32_t irq_state = rustauto_prof_lock();
+  *ptr = val;
+  rustauto_prof_unlock(irq_state);
+}
 #endif
+
+static inline void rustauto_prof_zero_segment(uint8_t *dst, size_t len) {
+#if defined(__TRICORE__) || defined(__RH850__)
+  size_t off = 0u;
+  while (off + sizeof(uint64_t) <= len && (((uintptr_t)(dst + off)) & 7u) == 0u) {
+    __atomic_store_8((volatile uint64_t *)(dst + off), 0ULL, __ATOMIC_SEQ_CST);
+    off += sizeof(uint64_t);
+  }
+  if (off < len)
+    memset(dst + off, 0, len - off);
+#else
+  uint32_t irq_state = rustauto_prof_lock();
+  memset(dst, 0, len);
+  rustauto_prof_unlock(irq_state);
+#endif
+}
+
+static inline void rustauto_prof_copy_counters(uint8_t *dst, const uint8_t *src, size_t len) {
+#if defined(__TRICORE__) || defined(__RH850__)
+  size_t off = 0u;
+  while (off + sizeof(uint64_t) <= len && (((uintptr_t)(src + off)) & 7u) == 0u) {
+    uint64_t v = __atomic_load_8((const volatile uint64_t *)(src + off), __ATOMIC_SEQ_CST);
+    memcpy(dst + off, &v, sizeof(uint64_t));
+    off += sizeof(uint64_t);
+  }
+  if (off < len)
+    memcpy(dst + off, src + off, len - off);
+  RUSTAUTO_PROF_TEST_ON_COPY(len);
+#else
+  uint32_t irq_state = rustauto_prof_lock();
+  memcpy(dst, src, len);
+  RUSTAUTO_PROF_TEST_ON_COPY(len);
+  rustauto_prof_unlock(irq_state);
+#endif
+}
 
 static uint64_t pad8(uint64_t size) {
   uint64_t rem = size & 7u;
@@ -223,12 +275,13 @@ void rustauto_profile_reset_counters(void) {
   size_t bits_sz =
       (size_t)(uintptr_t)(__stop___llvm_prf_bits - __start___llvm_prf_bits);
 
-  uint32_t irq_state = rustauto_prof_lock();
   if (cnts_sz)
-    memset(__start___llvm_prf_cnts, 0, cnts_sz);
-  if (bits_sz)
+    rustauto_prof_zero_segment(__start___llvm_prf_cnts, cnts_sz);
+  if (bits_sz) {
+    uint32_t irq_state = rustauto_prof_lock();
     memset(__start___llvm_prf_bits, 0, bits_sz);
-  rustauto_prof_unlock(irq_state);
+    rustauto_prof_unlock(irq_state);
+  }
 }
 
 void __llvm_profile_reset_counters(void) { rustauto_profile_reset_counters(); }
@@ -281,6 +334,21 @@ int rustauto_profile_write_buffer(uint8_t *buf, size_t buf_len,
    * IRQ-masked lock acquisition so counters and bitmaps stay coherent relative
    * to rustauto_profile_reset_counters and __atomic_fetch_add_8. */
   if (has_mutable) {
+#if defined(__TRICORE__) || defined(__RH850__)
+    for (size_t i = 0u; i < RUSTAUTO_PROF_SEGMENT_COUNT; ++i) {
+      size_t len = segments[i].len;
+      if (!segments[i].is_mutable || len == 0u)
+        continue;
+      if (i == 3u) {
+        rustauto_prof_copy_counters(buf + seg_offsets[i], segments[i].src, len);
+      } else {
+        uint32_t irq_state = rustauto_prof_lock();
+        memcpy(buf + seg_offsets[i], segments[i].src, len);
+        RUSTAUTO_PROF_TEST_ON_COPY(len);
+        rustauto_prof_unlock(irq_state);
+      }
+    }
+#else
     uint32_t irq_state = rustauto_prof_lock();
     for (size_t i = 0u; i < RUSTAUTO_PROF_SEGMENT_COUNT; ++i) {
       size_t len = segments[i].len;
@@ -290,6 +358,7 @@ int rustauto_profile_write_buffer(uint8_t *buf, size_t buf_len,
       RUSTAUTO_PROF_TEST_ON_COPY(len);
     }
     rustauto_prof_unlock(irq_state);
+#endif
   }
 
   if (written_out)
@@ -345,10 +414,14 @@ int rustauto_profile_stream(uint8_t *scratch, size_t scratch_len,
       size_t room = scratch_len - filled;
       size_t take = (avail < room) ? avail : room;
       if (segments[seg_idx].is_mutable) {
-        uint32_t irq_state = rustauto_prof_lock();
-        memcpy(scratch + filled, segments[seg_idx].src + seg_off, take);
-        RUSTAUTO_PROF_TEST_ON_COPY(take);
-        rustauto_prof_unlock(irq_state);
+        if (seg_idx == 3u) {
+          rustauto_prof_copy_counters(scratch + filled, segments[seg_idx].src + seg_off, take);
+        } else {
+          uint32_t irq_state = rustauto_prof_lock();
+          memcpy(scratch + filled, segments[seg_idx].src + seg_off, take);
+          RUSTAUTO_PROF_TEST_ON_COPY(take);
+          rustauto_prof_unlock(irq_state);
+        }
       } else if (segments[seg_idx].src) {
         memcpy(scratch + filled, segments[seg_idx].src + seg_off, take);
         RUSTAUTO_PROF_TEST_ON_COPY(take);

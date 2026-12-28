@@ -559,6 +559,7 @@ SDValue RH850TargetLowering::LowerDYNAMIC_STACKALLOC(SDValue Op,
   SDLoc dl(Op);
   SDValue Chain = Op.getOperand(0);
   SDValue Size = Op.getOperand(1);
+  SDValue AlignVal = Op.getOperand(2);
 
   // Maintain 8-byte alignment for dynamic allocations.
   SDValue AlignedSize = DAG.getNode(ISD::ADD, dl, MVT::i32, Size,
@@ -569,6 +570,15 @@ SDValue RH850TargetLowering::LowerDYNAMIC_STACKALLOC(SDValue Op,
   SDValue SP = DAG.getCopyFromReg(Chain, dl, RH850::R3, MVT::i32);
   Chain = SP.getValue(1);
   SDValue NewSP = DAG.getNode(ISD::SUB, dl, MVT::i32, SP, AlignedSize);
+
+  if (auto *AlignC = dyn_cast<ConstantSDNode>(AlignVal)) {
+    uint64_t A = AlignC->getZExtValue();
+    if (A > 8)
+      NewSP = DAG.getNode(ISD::AND, dl, MVT::i32, NewSP,
+                          DAG.getConstant(~static_cast<uint32_t>(A - 1), dl,
+                                          MVT::i32));
+  }
+
   Chain = DAG.getCopyToReg(Chain, dl, RH850::R3, NewSP);
   return DAG.getMergeValues({NewSP, Chain}, dl);
 }

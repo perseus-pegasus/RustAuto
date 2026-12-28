@@ -81,6 +81,10 @@ class TestGenerateSbom(unittest.TestCase):
             for member in cargo_data["workspace"]["members"]:
                 crate_name = Path(member).name
                 self.assertIn(crate_name, pkgs, f"workspace crate {crate_name} missing from SBOM")
+            for excluded in cargo_data["workspace"].get("exclude", []):
+                if excluded.startswith("crates/") and (ROOT_DIR / excluded / "Cargo.toml").is_file():
+                    crate_name = Path(excluded).name
+                    self.assertIn(crate_name, pkgs, f"shipped crate {crate_name} missing from SBOM")
 
             files = {f["fileName"]: f for f in doc["files"]}
             for patch_path in sorted((ROOT_DIR / "patches").glob("*.patch")):

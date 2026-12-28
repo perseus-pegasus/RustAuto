@@ -472,13 +472,14 @@ extern "C" uint32_t _rustauto_tc_unwind(UnwindException *ue, uint32_t cur_pcxi,
 
   uint32_t raw_pcxi = cur_pcxi;
   uintptr_t pc = cur_a11;
-  while ((raw_pcxi & kLinkMask) != 0u && (raw_pcxi & kPcxiUlBit) != 0u &&
-         nframes < kMaxFrames) {
+  while ((raw_pcxi & kLinkMask) != 0u && nframes < kMaxFrames) {
     uint32_t link = raw_pcxi & kLinkMask;
     uint32_t *csa = csa_ptr_from_link(link);
-    frames[nframes++] = FrameEntry{link, pc, 0u, 0u, 0u};
-    pc = csa[3];       /* caller A11 (return address into outer frame) */
-    raw_pcxi = csa[0]; /* caller PCXI */
+    if ((raw_pcxi & kPcxiUlBit) != 0u) {
+      frames[nframes++] = FrameEntry{link, pc, 0u, 0u, 0u};
+      pc = csa[3];     /* caller A11 (return address into outer frame) */
+    }
+    raw_pcxi = csa[0]; /* caller PCXI (stored at word 0 of both upper & lower CSAs) */
   }
 
   uint32_t start = is_resume ? 1u : 0u;
