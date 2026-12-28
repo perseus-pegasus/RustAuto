@@ -2760,7 +2760,7 @@ mod tests {
     fn validates_documented_cpus_and_fxu_opt_in() {
         let tc39x = r#"{
             "llvm-target": "tricore-unknown-none-eabi",
-            "data-layout": "e-m:e-p:32:32-i64:32-n32-S64",
+            "data-layout": "e-m:e-p:32:32-i64:32-f64:32-n32-S64",
             "arch": "tricore",
             "cpu": "tc39x",
             "features": "+tc162,+fpu",
@@ -2777,7 +2777,7 @@ mod tests {
 
         let tc4dx = r#"{
             "llvm-target": "tricore-unknown-none-eabi",
-            "data-layout": "e-m:e-p:32:32-i64:32-n32-S64",
+            "data-layout": "e-m:e-p:32:32-i64:32-f64:32-n32-S64",
             "arch": "tricore",
             "cpu": "tc4dx",
             "features": "+tc18,+fpu,+dfpu,+hv",
@@ -2793,7 +2793,7 @@ mod tests {
 
         let fxu_cpu = r#"{
             "llvm-target": "rh850-unknown-none-eabi",
-            "data-layout": "e-m:e-p:32:32-i64:32-n32-S32",
+            "data-layout": "e-m:e-p:32:32-i64:32-f64:32-n32-S32",
             "arch": "rh850",
             "cpu": "rh850g4mh-fxu",
             "features": "+g4mh,+fpu,+simd,+hv",
@@ -2809,7 +2809,7 @@ mod tests {
 
         let g4mh_simd = r#"{
             "llvm-target": "rh850-unknown-none-eabi",
-            "data-layout": "e-m:e-p:32:32-i64:32-n32-S32",
+            "data-layout": "e-m:e-p:32:32-i64:32-f64:32-n32-S32",
             "arch": "rh850",
             "cpu": "rh850g4mh",
             "features": "+g4mh,+fpu,+simd,+hv",
@@ -2856,7 +2856,7 @@ mod tests {
     fn rejects_unwind_panic_strategy() {
         let bad = r#"{
             "llvm-target": "tricore-unknown-none-eabi",
-            "data-layout": "e-m:e-p:32:32-i64:32-n32-S64",
+            "data-layout": "e-m:e-p:32:32-i64:32-f64:32-n32-S64",
             "arch": "tricore",
             "cpu": "tc37x",
             "features": "+tc162",
@@ -2979,7 +2979,7 @@ mod tests {
 
         let drifted_json = r#"{
             "llvm-target": "tricore-unknown-none-eabi",
-            "data-layout": "e-m:e-p:32:32-i64:32-n32-S64",
+            "data-layout": "e-m:e-p:32:32-i64:32-f64:32-n32-S64",
             "arch": "tricore",
             "cpu": "tc49x",
             "features": "+tc18,+fpu",
@@ -3020,7 +3020,7 @@ mod tests {
             .expect("tc162 in patch");
         let missing_pla_json = r#"{
             "llvm-target": "tricore-unknown-none-eabi",
-            "data-layout": "e-m:e-p:32:32-i64:32-n32-S64",
+            "data-layout": "e-m:e-p:32:32-i64:32-f64:32-n32-S64",
             "arch": "tricore",
             "cpu": "tc37x",
             "features": "+tc162,+fpu",

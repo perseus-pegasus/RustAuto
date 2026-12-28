@@ -271,6 +271,14 @@ private:
     return Changed;
   }
 
+  static uint64_t computeLoopBodyBytes(const MachineBasicBlock &MBB,
+                                       const RH850InstrInfo *TII) {
+    uint64_t Bytes = 0;
+    for (const MachineInstr &MI : MBB)
+      Bytes += TII->getInstSizeInBytes(MI);
+    return Bytes;
+  }
+
   bool tryLowerToLoop32(MachineBasicBlock &MBB, const RH850InstrInfo *TII,
                         const TargetRegisterInfo *TRI) const {
     if (MBB.pred_size() != 2 || MBB.succ_size() != 2)
@@ -460,6 +468,9 @@ private:
         if (LivePreSuccs.contains(CntReg))
           return false;
 
+        if (computeLoopBodyBytes(*Body, TII) > 65520)
+          return false;
+
         DebugLoc PreDL =
             (PreInsert != PH->end()) ? PreInsert->getDebugLoc() : DebugLoc();
         emitInitLoopCount(*PH, PreInsert, PreDL, TII, CntReg, Trips);
@@ -546,6 +557,8 @@ private:
         }
       }
       if (DecMI) {
+        if (computeLoopBodyBytes(MBB, TII) > 65520)
+          return false;
         Register CntReg = DecMI->getOperand(0).getReg();
         DebugLoc DL = Last->getDebugLoc();
         BuildMI(MBB, *Last, DL, TII->get(RH850::LOOP32), CntReg)
@@ -633,6 +646,9 @@ private:
           LivePreSuccs.addLiveInsNoPristines(*Succ);
       }
       if (LivePreSuccs.contains(CntReg))
+        return false;
+
+      if (computeLoopBodyBytes(MBB, TII) > 65520)
         return false;
 
       DebugLoc PreDL =

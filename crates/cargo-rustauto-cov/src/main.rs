@@ -225,10 +225,16 @@ fn run(cfg: &CliConfig) -> Result<i32, String> {
     } else {
         print!("{raw_report}");
         if verdict.passed {
-            println!(
-                "[cargo-rustauto-cov] PASS ({}): MC/DC = {:.2}% (threshold >= {:.2}%)",
-                cfg.target, summary.mcdc_pct, cfg.thresholds.min_mcdc
-            );
+            match summary.mcdc_pct {
+                Some(v) => println!(
+                    "[cargo-rustauto-cov] PASS ({}): MC/DC = {:.2}% (threshold >= {:.2}%)",
+                    cfg.target, v, cfg.thresholds.min_mcdc
+                ),
+                None => println!(
+                    "[cargo-rustauto-cov] PASS ({}): MC/DC = N/A (threshold >= {:.2}%)",
+                    cfg.target, cfg.thresholds.min_mcdc
+                ),
+            }
         } else {
             for f in &verdict.failures {
                 eprintln!("[cargo-rustauto-cov] FAIL ({}): {f}", cfg.target);

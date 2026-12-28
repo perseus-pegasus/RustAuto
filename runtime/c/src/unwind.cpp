@@ -10,9 +10,10 @@ struct _Unwind_Context;
 
 extern "C" {
 extern uint32_t _rustauto_core_id(void);
-extern const void *__rustauto_catch_match(const std::type_info *thrown_ti,
-                                          const std::type_info *catch_ti,
-                                          void *thrown_obj) noexcept;
+extern bool __rustauto_catch_match(const std::type_info *thrown_ti,
+                                   const std::type_info *catch_ti,
+                                   void *thrown_obj,
+                                   void **out_adjusted) noexcept;
 extern int _Unwind_RaiseException(void *exc);
 extern void *_Unwind_GetLanguageSpecificData(_Unwind_Context *ctx);
 extern void *_Unwind_GetRegionStart(_Unwind_Context *ctx);
@@ -162,7 +163,7 @@ void *__cxa_begin_catch(void *unwind_exc) {
     cxa->nextException = st.caught_stack;
     st.caught_stack = cxa;
   }
-  return cxa->adjustedPtr ? cxa->adjustedPtr : obj_from_cxa(cxa);
+  return cxa->adjustedPtr;
 }
 
 void __cxa_end_catch(void) {
@@ -349,11 +350,12 @@ static LsdaResult run_lsda(uintptr_t lsda, uintptr_t region_start, uintptr_t loo
         return res;
       const auto *catch_ti = reinterpret_cast<const std::type_info *>(ti_addr);
       if (is_cxx) {
-        if (const void *adj = __rustauto_catch_match(cxa->exceptionType, catch_ti, thrown_obj)) {
+        void *adj = nullptr;
+        if (__rustauto_catch_match(cxa->exceptionType, catch_ti, thrown_obj, &adj)) {
           res.kind = EH_FOUND_HANDLER;
           res.landing_pad = lpad_addr;
           res.selector = static_cast<int32_t>(tfilter);
-          res.adjusted_ptr = const_cast<void *>(adj);
+          res.adjusted_ptr = adj;
           return res;
         }
       } else if (catch_ti == nullptr) {

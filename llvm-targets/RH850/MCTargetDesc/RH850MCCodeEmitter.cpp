@@ -177,10 +177,10 @@ unsigned RH850MCCodeEmitter::getLoop16TargetOpValue(
     const MCSubtargetInfo &STI) const {
   const MCOperand &MO = MI.getOperand(OpNo);
   if (MO.isImm())
-    return static_cast<unsigned>((-MO.getImm()) >> 1);
+    return static_cast<unsigned>(-MO.getImm());
   assert(MO.isExpr() && "Expected expr for RH850 loop16 target");
   Fixups.push_back(MCFixup::create(
-      0, MO.getExpr(), static_cast<MCFixupKind>(RH850::fixup_rh850_loop16),
+      2, MO.getExpr(), static_cast<MCFixupKind>(RH850::fixup_rh850_loop16),
       /*PCRel=*/true));
   return 0;
 }

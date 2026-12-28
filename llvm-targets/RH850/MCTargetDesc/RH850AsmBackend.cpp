@@ -35,7 +35,7 @@ public:
         {"fixup_rh850_pcrel9", 4, 9, 0},
         {"fixup_rh850_pcrel17", 4, 17, 0},
         {"fixup_rh850_pcrel22", 0, 22, 0},
-        {"fixup_rh850_loop16", 17, 15, 0},
+        {"fixup_rh850_loop16", 1, 15, 0},
         {"fixup_rh850_sda16", 0, 16, 0},
         {"fixup_rh850_sda15_16", 1, 15, 0},
         {"fixup_rh850_sda16_split", 0, 32, 0},
@@ -59,15 +59,6 @@ public:
                   const MCValue &Target, uint8_t *Data, uint64_t Value,
                   bool IsResolved) override {
     unsigned Kind = Fixup.getKind();
-    if (Kind == RH850::fixup_rh850_loop16) {
-      int64_t NegDisp = -static_cast<int64_t>(Value);
-      if (NegDisp < 0 || NegDisp > 65534 || (NegDisp & 1))
-        getContext().reportError(Fixup.getLoc(),
-                                 "RH850 16-bit loop displacement out of range");
-      Data[2] = static_cast<uint8_t>((NegDisp & 0xFE) | 0x01);
-      Data[3] = static_cast<uint8_t>((NegDisp >> 8) & 0xFF);
-      return;
-    }
     if (Kind == RH850::fixup_rh850_sda16 ||
         Kind == RH850::fixup_rh850_sda15_16 ||
         Kind == RH850::fixup_rh850_sda16_split) {
@@ -77,6 +68,15 @@ public:
     maybeAddReloc(F, Fixup, Target, Value, IsResolved);
     if (!IsResolved)
       return;
+    if (Kind == RH850::fixup_rh850_loop16) {
+      int64_t NegDisp = -static_cast<int64_t>(Value) - 2;
+      if (NegDisp < 0 || NegDisp > 65534 || (NegDisp & 1))
+        getContext().reportError(Fixup.getLoc(),
+                                 "RH850 16-bit loop displacement out of range");
+      Data[0] = static_cast<uint8_t>((NegDisp & 0xFE) | 0x01);
+      Data[1] = static_cast<uint8_t>((NegDisp >> 8) & 0xFF);
+      return;
+    }
     if (Kind == RH850::fixup_rh850_pcrel9) {
       int64_t Disp = static_cast<int64_t>(Value);
       if (!isInt<9>(Disp) || (Disp & 1))

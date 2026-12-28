@@ -392,6 +392,87 @@ fn validate_config_symbols(
     Err(msg)
 }
 
+const SHF_WRITE: u32 = 0x1;
+const SHF_ALLOC: u32 = 0x2;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RegProv {
+    Unknown,
+    Const(u32),
+    /// Index scaled by 4 bytes (`shl 2, rN` on RH850).
+    Scaled4,
+    /// Address of a candidate jump table in `.rodata` (indexed by `addsc.a ..., 2` or scaled add).
+    TablePtr(u32),
+    /// Target loaded from `TablePtr(vaddr)` entry.
+    TableEntry(u32),
+}
+
+fn read_rodata_u32(rodata: &[(u32, &[u8])], vaddr: u32) -> Option<u32> {
+    if (vaddr & 3) != 0 {
+        return None;
+    }
+    for &(sec_addr, data) in rodata {
+        let sec_end = sec_addr.checked_add(data.len() as u32)?;
+        if vaddr >= sec_addr && vaddr.checked_add(4).is_some_and(|e| e <= sec_end) {
+            let off = (vaddr - sec_addr) as usize;
+            let bytes = data.get(off..off + 4)?;
+            return Some(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
+        }
+    }
+    None
+}
+
+/// Return `true` only when `table_vaddr` points to a read-only, 4-byte-aligned
+/// jump table whose entries stay strictly inside `(func_start, func_end)` and
+/// do not point to another function entry in `addr_to_func` (fail closed).
+fn is_intra_function_jump_table(
+    rodata: &[(u32, &[u8])],
+    table_vaddr: u32,
+    func_start: u32,
+    func_end: u32,
+    addr_to_func: &BTreeMap<u32, String>,
+) -> bool {
+    if rodata.is_empty() || (table_vaddr & 3) != 0 || func_end <= func_start {
+        return false;
+    }
+    let Some(first) = read_rodata_u32(rodata, table_vaddr) else {
+        return false;
+    };
+    if first <= func_start || first >= func_end || (first & 1) != 0 {
+        return false;
+    }
+    if addr_to_func.contains_key(&first) {
+        return false;
+    }
+    for i in 1u32..64 {
+        let Some(entry_addr) = table_vaddr.checked_add(i * 4) else {
+            break;
+        };
+        let Some(target) = read_rodata_u32(rodata, entry_addr) else {
+            break;
+        };
+        if target > func_start && target < func_end && (target & 1) == 0 {
+            if addr_to_func.contains_key(&target) {
+                return false;
+            }
+            continue;
+        }
+        // Fail closed if the adjacent table word targets another function entry.
+        if addr_to_func.contains_key(&target) {
+            return false;
+        }
+        break;
+    }
+    true
+}
+
+fn decode_tricore_bol_off(insn: u32) -> i64 {
+    let lo = (insn >> 16) & 0x3F;
+    let mid = (insn >> 28) & 0x0F;
+    let hi = (insn >> 22) & 0x3F;
+    sext(lo | (mid << 6) | (hi << 10), 16)
+}
+
 /// Decode direct calls, fast calls, cross-function tail jumps, indirect call
 /// sites, and `svlcx` inside a single TriCore function's machine bytes.
 pub fn decode_tricore_calls(
@@ -403,6 +484,42 @@ pub fn decode_tricore_calls(
     indirect_sites_out: &mut Vec<IndirectCallSite>,
     has_svlcx: &mut bool,
 ) {
+    decode_tricore_calls_with_rodata(
+        code,
+        base_addr,
+        func_end,
+        addr_to_func,
+        &[],
+        direct_out,
+        indirect_sites_out,
+        has_svlcx,
+    );
+}
+
+/// Like [`decode_tricore_calls`], also suppressing `ji aN` sites proven to
+/// load from an intra-function read-only switch jump table.
+#[allow(clippy::too_many_arguments)]
+pub fn decode_tricore_calls_with_rodata(
+    code: &[u8],
+    base_addr: u32,
+    func_end: u32,
+    addr_to_func: &BTreeMap<u32, String>,
+    rodata: &[(u32, &[u8])],
+    direct_out: &mut BTreeSet<CallEdge>,
+    indirect_sites_out: &mut Vec<IndirectCallSite>,
+    has_svlcx: &mut bool,
+) {
+    let mut dreg = [RegProv::Unknown; 16];
+    let mut areg = [RegProv::Unknown; 16];
+    let clear_caller_saved = |d: &mut [RegProv; 16], a: &mut [RegProv; 16]| {
+        for r in [0usize, 1, 2, 3, 4, 5, 6, 7] {
+            d[r] = RegProv::Unknown;
+        }
+        for r in [2usize, 3, 4, 5, 6, 7] {
+            a[r] = RegProv::Unknown;
+        }
+    };
+
     let mut off = 0usize;
     while off < code.len() {
         let b0 = code[off];
@@ -415,8 +532,15 @@ pub fn decode_tricore_calls(
             match b0 {
                 0xDC => {
                     // ji aN (16-bit indirect jump, potentially tail call; 0 CSA)
-                    let reg = (hw >> 8) & 0xF;
-                    if reg != 11 {
+                    let reg = ((hw >> 8) & 0xF) as usize;
+                    let is_switch_jt = matches!(
+                        areg[reg],
+                        RegProv::TableEntry(tbl)
+                            if is_intra_function_jump_table(
+                                rodata, tbl, base_addr, func_end, addr_to_func
+                            )
+                    );
+                    if reg != 11 && !is_switch_jt {
                         // A11 is return address (`ret` is 0x9000, not 0xDC)
                         indirect_sites_out.push(IndirectCallSite {
                             offset: off as u32,
@@ -437,6 +561,21 @@ pub fn decode_tricore_calls(
                             kind: CallEdgeKind::TailJump,
                         });
                     }
+                }
+                0x60 => {
+                    // mov.a aN, dM (16-bit)
+                    let dst = ((hw >> 8) & 0xF) as usize;
+                    let src = ((hw >> 12) & 0xF) as usize;
+                    areg[dst] = dreg[src];
+                }
+                0x54 => {
+                    // ld.w dN, [aM] (16-bit)
+                    let dst = ((hw >> 8) & 0xF) as usize;
+                    let base = ((hw >> 12) & 0xF) as usize;
+                    dreg[dst] = match areg[base] {
+                        RegProv::TablePtr(tbl) => RegProv::TableEntry(tbl),
+                        _ => RegProv::Unknown,
+                    };
                 }
                 _ => {}
             }
@@ -468,6 +607,9 @@ pub fn decode_tricore_calls(
                             kind,
                         });
                     }
+                    if b0 != 0x1D {
+                        clear_caller_saved(&mut dreg, &mut areg);
+                    }
                 }
                 0xED => {
                     // CALLA32 — 24-bit absolute segmented target (upper CSA)
@@ -479,6 +621,7 @@ pub fn decode_tricore_calls(
                             kind: CallEdgeKind::Call,
                         });
                     }
+                    clear_caller_saved(&mut dreg, &mut areg);
                 }
                 0x2D => {
                     // CALLI (op2 = 0x00 or 0x01) — indirect call (upper CSA)
@@ -489,6 +632,7 @@ pub fn decode_tricore_calls(
                             kind: CallEdgeKind::Call,
                             bound_callees: BTreeSet::new(),
                         });
+                        clear_caller_saved(&mut dreg, &mut areg);
                     }
                 }
                 0x0D => {
@@ -496,6 +640,62 @@ pub fn decode_tricore_calls(
                     if ((insn >> 22) & 0x3F) == 0x08 {
                         *has_svlcx = true;
                     }
+                }
+                0x7B => {
+                    // movh dN, imm16
+                    let rd = ((insn >> 28) & 0xF) as usize;
+                    let imm16 = (insn >> 12) & 0xFFFF;
+                    dreg[rd] = RegProv::Const(imm16 << 16);
+                }
+                0x1B => {
+                    // addi dN, dM, simm16
+                    let rd = ((insn >> 28) & 0xF) as usize;
+                    let rs1 = ((insn >> 8) & 0xF) as usize;
+                    let simm = sext((insn >> 12) & 0xFFFF, 16);
+                    dreg[rd] = match dreg[rs1] {
+                        RegProv::Const(v) => RegProv::Const((v as i64 + simm) as u32),
+                        _ => RegProv::Unknown,
+                    };
+                }
+                0x91 => {
+                    // movh.a aN, imm16
+                    let rd = ((insn >> 28) & 0xF) as usize;
+                    let imm16 = (insn >> 12) & 0xFFFF;
+                    areg[rd] = RegProv::Const(imm16 << 16);
+                }
+                0xD9 => {
+                    // lea aN, [aM]simm16
+                    let rd = ((insn >> 8) & 0xF) as usize;
+                    let rs1 = ((insn >> 12) & 0xF) as usize;
+                    let disp = decode_tricore_bol_off(insn);
+                    areg[rd] = match areg[rs1] {
+                        RegProv::Const(v) => RegProv::Const((v as i64 + disp) as u32),
+                        _ => RegProv::Unknown,
+                    };
+                }
+                0x01 => {
+                    // addsc.a aN, aM, dK, shift (op1=0x01, op2=0x60)
+                    let op2 = (insn >> 20) & 0xFF;
+                    let rd = ((insn >> 28) & 0xF) as usize;
+                    let rs2_a = ((insn >> 12) & 0xF) as usize;
+                    let shift = (insn >> 16) & 0x3;
+                    if op2 == 0x60 && shift == 2 {
+                        areg[rd] = match areg[rs2_a] {
+                            RegProv::Const(v) => RegProv::TablePtr(v),
+                            RegProv::TablePtr(v) => RegProv::TablePtr(v),
+                            _ => RegProv::Unknown,
+                        };
+                    }
+                }
+                0x19 => {
+                    // ld.w dN, [aM]simm16 (BOL)
+                    let rd = ((insn >> 8) & 0xF) as usize;
+                    let rs1 = ((insn >> 12) & 0xF) as usize;
+                    let disp = decode_tricore_bol_off(insn);
+                    dreg[rd] = match areg[rs1] {
+                        RegProv::TablePtr(tbl) if disp == 0 => RegProv::TableEntry(tbl),
+                        _ => RegProv::Unknown,
+                    };
                 }
                 _ => {}
             }
@@ -514,6 +714,34 @@ pub fn decode_rh850_calls(
     direct_out: &mut BTreeSet<CallEdge>,
     indirect_sites_out: &mut Vec<IndirectCallSite>,
 ) {
+    decode_rh850_calls_with_rodata(
+        code,
+        base_addr,
+        func_end,
+        addr_to_func,
+        &[],
+        direct_out,
+        indirect_sites_out,
+    );
+}
+
+/// Like [`decode_rh850_calls`], also suppressing `jmp [rN]` sites proven to
+/// load from an intra-function read-only switch jump table.
+pub fn decode_rh850_calls_with_rodata(
+    code: &[u8],
+    base_addr: u32,
+    func_end: u32,
+    addr_to_func: &BTreeMap<u32, String>,
+    rodata: &[(u32, &[u8])],
+    direct_out: &mut BTreeSet<CallEdge>,
+    indirect_sites_out: &mut Vec<IndirectCallSite>,
+) {
+    let mut reg = [RegProv::Unknown; 32];
+    reg[0] = RegProv::Const(0);
+    let clear_regs = |r: &mut [RegProv; 32]| {
+        r.fill(RegProv::Unknown);
+        r[0] = RegProv::Const(0);
+    };
     let mut off = 0usize;
     while off < code.len() {
         if off + 2 > code.len() {
@@ -524,8 +752,15 @@ pub fn decode_rh850_calls(
 
         // 16-bit jmp [reg1]: 0000_0000_011r_rrrr (lp=r31 is normal return)
         if (hw0 & 0xFFE0) == 0x0060 {
-            let reg1 = hw0 & 0x1F;
-            if reg1 != 31 {
+            let reg1 = (hw0 & 0x1F) as usize;
+            let is_switch_jt = matches!(
+                reg[reg1],
+                RegProv::TableEntry(tbl)
+                    if is_intra_function_jump_table(
+                        rodata, tbl, base_addr, func_end, addr_to_func
+                    )
+            );
+            if reg1 != 31 && !is_switch_jt {
                 indirect_sites_out.push(IndirectCallSite {
                     offset: off as u32,
                     kind: CallEdgeKind::TailJump,
@@ -533,6 +768,18 @@ pub fn decode_rh850_calls(
                 });
             }
             off += 2;
+            continue;
+        }
+
+        // 48-bit mov imm32, reg1: hw0 = 0x0620 | reg1, followed by imm32
+        if (hw0 & 0xFFE0) == 0x0620 && off + 6 <= code.len() {
+            let reg1 = (hw0 & 0x1F) as usize;
+            let imm32 =
+                u32::from_le_bytes([code[off + 2], code[off + 3], code[off + 4], code[off + 5]]);
+            if reg1 != 0 {
+                reg[reg1] = RegProv::Const(imm32);
+            }
+            off += 6;
             continue;
         }
 
@@ -565,6 +812,9 @@ pub fn decode_rh850_calls(
                     },
                 });
             }
+            if reg2 != 0 {
+                clear_regs(&mut reg);
+            }
             off += 4;
             continue;
         }
@@ -588,6 +838,9 @@ pub fn decode_rh850_calls(
                     },
                 });
             }
+            if reg2 != 0 {
+                clear_regs(&mut reg);
+            }
             off += 6;
             continue;
         }
@@ -601,14 +854,113 @@ pub fn decode_rh850_calls(
                     kind: CallEdgeKind::Call,
                     bound_callees: BTreeSet::new(),
                 });
+                clear_regs(&mut reg);
                 off += 4;
                 continue;
             }
         }
 
+        // Track 32-bit RH850 provenance instructions for switch jump tables.
+        let op6 = (hw0 >> 5) & 0x3F;
+        if off + 4 <= code.len() {
+            let hw1 = u16::from_le_bytes([code[off + 2], code[off + 3]]);
+            let r1 = (hw0 & 0x1F) as usize;
+            let r2 = ((hw0 >> 11) & 0x1F) as usize;
+            match op6 {
+                // MOVHI32_ri: movhi imm16, reg1, reg2
+                0b110010 => {
+                    if r2 != 0 {
+                        let hi = u32::from(hw1) << 16;
+                        reg[r2] = match reg[r1] {
+                            RegProv::Const(v) => RegProv::Const(v.wrapping_add(hi)),
+                            _ => RegProv::Unknown,
+                        };
+                    }
+                    off += 4;
+                    continue;
+                }
+                // MOVEA32_ri: movea simm16, reg1, reg2
+                0b110001 => {
+                    if r2 != 0 {
+                        let simm = (hw1 as i16) as i64;
+                        reg[r2] = match reg[r1] {
+                            RegProv::Const(v) => RegProv::Const((v as i64 + simm) as u32),
+                            _ => RegProv::Unknown,
+                        };
+                    }
+                    off += 4;
+                    continue;
+                }
+                // LD32_w (disp16 bit0 == 1) / LD32_h (disp16 bit0 == 0)
+                0b111001 => {
+                    if r2 != 0 {
+                        let is_word = (hw1 & 1) == 1;
+                        let disp = ((hw1 as i16) & !1) as i64;
+                        reg[r2] = if is_word && disp == 0 {
+                            match reg[r1] {
+                                RegProv::TablePtr(tbl) => RegProv::TableEntry(tbl),
+                                _ => RegProv::Unknown,
+                            }
+                        } else {
+                            RegProv::Unknown
+                        };
+                    }
+                    off += 4;
+                    continue;
+                }
+                // ADDI32_ri, LD32_b, LD32_hu: invalidate destination register.
+                0b110000 | 0b111000 | 0b111111 => {
+                    if r2 != 0 {
+                        reg[r2] = RegProv::Unknown;
+                    }
+                    off += 4;
+                    continue;
+                }
+                _ => {}
+            }
+        }
+
+        // Track 16-bit RH850 provenance instructions for switch jump tables.
+        let r1 = (hw0 & 0x1F) as usize;
+        let r2 = ((hw0 >> 11) & 0x1F) as usize;
+        match op6 {
+            // MOV16_rr: mov reg1, reg2
+            0b000000 => {
+                if r2 != 0 {
+                    reg[r2] = reg[r1];
+                }
+            }
+            // SHL16_ri: shl imm5, reg2
+            0b010110 => {
+                if r2 != 0 {
+                    reg[r2] = if r1 == 2 {
+                        RegProv::Scaled4
+                    } else {
+                        RegProv::Unknown
+                    };
+                }
+            }
+            // ADD16_rr: add reg1, reg2
+            0b001110 => {
+                if r2 != 0 {
+                    reg[r2] = match (reg[r2], reg[r1]) {
+                        (RegProv::Const(tbl), RegProv::Scaled4)
+                        | (RegProv::Scaled4, RegProv::Const(tbl))
+                        | (RegProv::TablePtr(tbl), _) => RegProv::TablePtr(tbl),
+                        _ => RegProv::Unknown,
+                    };
+                }
+            }
+            // SUBR16_rr, SUB16_rr, MOV16_ri, ADD16_ri: invalidate reg2.
+            0b001100 | 0b001101 | 0b010000 | 0b010010 if r2 != 0 => {
+                reg[r2] = RegProv::Unknown;
+            }
+            _ => {}
+        }
+
         // Advance conservatively by instruction width (2 bytes for most RH850 forms).
         let hi_bits = (hw0 & 0x07E0) >> 5;
-        let is_48 = (hw0 & 0x07FF) == 0x0620
+        let is_48 = (hw0 & 0xFFE0) == 0x0620
             || (hw0 & 0x07FF) == 0x02E0
             || (hw0 & 0x07C0) == 0x0600 && (hw0 & 0x1F) != 0;
         if is_48 && off + 6 <= code.len() {
@@ -942,7 +1294,8 @@ impl<'a> CallGraph<'a> {
         &self,
         id: usize,
         is_tricore: bool,
-        visiting: &mut [bool],
+        stack_depth: &mut [Option<usize>],
+        local_best: &mut [Option<usize>],
         memo: &mut [Option<WorstMemo>],
     ) -> Result<WorstMemo, String> {
         const CYCLE_MEMO: WorstMemo = WorstMemo {
@@ -958,6 +1311,8 @@ impl<'a> CallGraph<'a> {
 
         struct Frame {
             id: usize,
+            depth: usize,
+            min_backedge_depth: usize,
             next_edge: usize,
             best_child_stack: u64,
             best_child_stack_csa: u64,
@@ -1018,11 +1373,11 @@ impl<'a> CallGraph<'a> {
         if let Some(cached) = memo[id] {
             return Ok(cached);
         }
-        if visiting[id] {
+        if stack_depth[id].is_some() {
             return Ok(CYCLE_MEMO);
         }
 
-        let make_frame = |node_id: usize| -> Frame {
+        let make_frame = |node_id: usize, depth: usize| -> Frame {
             let (best_child_upper_csa, best_child_lower_csa) = if is_tricore {
                 let u = self.unbound_indirect_csa[node_id];
                 let e = self.external_edge_csa[node_id];
@@ -1032,6 +1387,8 @@ impl<'a> CallGraph<'a> {
             };
             Frame {
                 id: node_id,
+                depth,
+                min_backedge_depth: usize::MAX,
                 next_edge: 0,
                 best_child_stack: 0,
                 best_child_stack_csa: 0,
@@ -1045,8 +1402,8 @@ impl<'a> CallGraph<'a> {
             }
         };
 
-        visiting[id] = true;
-        let mut frames = vec![make_frame(id)];
+        stack_depth[id] = Some(0);
+        let mut frames = vec![make_frame(id, 0)];
 
         loop {
             let frame = frames.last_mut().unwrap();
@@ -1062,6 +1419,7 @@ impl<'a> CallGraph<'a> {
                         (0, 0)
                     };
                     frame.has_cycle = true;
+                    frame.min_backedge_depth = frame.min_backedge_depth.min(frame.depth);
                     if edge_upper + edge_lower
                         > frame.best_child_upper_csa + frame.best_child_lower_csa
                     {
@@ -1073,7 +1431,8 @@ impl<'a> CallGraph<'a> {
 
                 if let Some(child) = memo[callee_id] {
                     frame.apply_child(callee_id, kind, child, is_tricore, self.names[node_id])?;
-                } else if visiting[callee_id] {
+                } else if let Some(anc_depth) = stack_depth[callee_id] {
+                    frame.min_backedge_depth = frame.min_backedge_depth.min(anc_depth);
                     frame.apply_child(
                         callee_id,
                         kind,
@@ -1082,12 +1441,13 @@ impl<'a> CallGraph<'a> {
                         self.names[node_id],
                     )?;
                 } else {
-                    visiting[callee_id] = true;
-                    frames.push(make_frame(callee_id));
+                    let next_depth = frame.depth + 1;
+                    stack_depth[callee_id] = Some(next_depth);
+                    frames.push(make_frame(callee_id, next_depth));
                 }
             } else {
                 let frame = frames.pop().unwrap();
-                visiting[frame.id] = false;
+                stack_depth[frame.id] = None;
                 let name = self.names[frame.id];
 
                 let self_lower_csa = if is_tricore && self.has_svlcx[frame.id] {
@@ -1116,9 +1476,18 @@ impl<'a> CallGraph<'a> {
                     has_unknown_frame: frame.has_unknown,
                     has_dynamic_stack: frame.has_dynamic,
                 };
-                memo[frame.id] = Some(res);
+                local_best[frame.id] = frame.best_callee;
+                // Only memoize results whose subtree had no back-edge reaching
+                // this frame or any strict ancestor on the active DFS stack.
+                if frame.min_backedge_depth > frame.depth {
+                    memo[frame.id] = Some(res);
+                }
 
                 if let Some(parent) = frames.last_mut() {
+                    if frame.min_backedge_depth < frame.depth {
+                        parent.min_backedge_depth =
+                            parent.min_backedge_depth.min(frame.min_backedge_depth);
+                    }
                     let (callee_id, kind) = self.adj[parent.id][parent.next_edge - 1];
                     parent.apply_child(callee_id, kind, res, is_tricore, self.names[parent.id])?;
                 } else {
@@ -1128,7 +1497,12 @@ impl<'a> CallGraph<'a> {
         }
     }
 
-    fn reconstruct_chain(&self, start: usize, memo: &[Option<WorstMemo>]) -> Vec<String> {
+    fn reconstruct_chain(
+        &self,
+        start: usize,
+        local_best: &[Option<usize>],
+        memo: &[Option<WorstMemo>],
+    ) -> Vec<String> {
         let mut chain = Vec::new();
         let mut visited = vec![0u64; self.names.len().div_ceil(64)];
         let mut cur = Some(start);
@@ -1140,7 +1514,7 @@ impl<'a> CallGraph<'a> {
             }
             visited[word] |= bit;
             chain.push(self.names[id].to_string());
-            cur = memo[id].and_then(|m| m.best_callee);
+            cur = local_best[id].or_else(|| memo[id].and_then(|m| m.best_callee));
         }
         chain
     }
@@ -1149,7 +1523,8 @@ impl<'a> CallGraph<'a> {
         &self,
         name: &str,
         is_tricore: bool,
-        visiting: &mut [bool],
+        stack_depth: &mut [Option<usize>],
+        local_best: &mut [Option<usize>],
         memo: &mut [Option<WorstMemo>],
     ) -> Result<WorstResult, String> {
         let Some(&id) = self.name_to_id.get(name) else {
@@ -1164,8 +1539,8 @@ impl<'a> CallGraph<'a> {
                 has_dynamic_stack: false,
             });
         };
-        let res = self.compute_worst_id(id, is_tricore, visiting, memo)?;
-        let chain = self.reconstruct_chain(id, memo);
+        let res = self.compute_worst_id(id, is_tricore, stack_depth, local_best, memo)?;
+        let chain = self.reconstruct_chain(id, local_best, memo);
         Ok(WorstResult {
             stack_bytes: res.stack_bytes,
             upper_csa: res.upper_csa,
@@ -1698,6 +2073,20 @@ pub fn analyze_elf_with_config(
     // Decode call instructions, dynamic stack allocations, and disassembly
     // frame-size fallback.
     let is_tricore = e_machine == EM_TRICORE;
+    let rodata_sections: Vec<(u32, &[u8])> = sections
+        .iter()
+        .filter(|s| {
+            s.sh_type == SHT_PROGBITS
+                && (s.sh_flags & SHF_ALLOC) != 0
+                && (s.sh_flags & SHF_WRITE) == 0
+                && s.sh_size > 0
+        })
+        .filter_map(|s| {
+            let start = s.sh_offset as usize;
+            let end = start.checked_add(s.sh_size as usize)?;
+            Some((s.sh_addr, bytes.get(start..end)?))
+        })
+        .collect();
     let (elf_stack_budget_bytes, elf_csa_budget_frames) =
         extract_elf_budgets(&sections, &syms, is_tricore);
     let effective_max_stack_bytes = cfg.max_stack.or(elf_stack_budget_bytes);
@@ -1739,11 +2128,12 @@ pub fn analyze_elf_with_config(
         let mut indirect_sites = Vec::new();
         let mut has_svlcx = false;
         let (est_frame, is_dynamic) = if is_tricore {
-            decode_tricore_calls(
+            decode_tricore_calls_with_rodata(
                 code,
                 addr,
                 addr.wrapping_add(size),
                 &addr_to_func,
+                &rodata_sections,
                 &mut directs,
                 &mut indirect_sites,
                 &mut has_svlcx,
@@ -1753,11 +2143,12 @@ pub fn analyze_elf_with_config(
                 detect_tricore_dynamic_stack(code),
             )
         } else {
-            decode_rh850_calls(
+            decode_rh850_calls_with_rodata(
                 code,
                 addr,
                 addr.wrapping_add(size),
                 &addr_to_func,
+                &rodata_sections,
                 &mut directs,
                 &mut indirect_sites,
             );
@@ -1889,10 +2280,18 @@ pub fn analyze_elf_with_config(
 
     let mut entries = Vec::new();
     let mut memo = vec![None; graph.len()];
-    let mut visiting = vec![false; graph.len()];
+    let mut stack_depth = vec![None; graph.len()];
+    let mut local_best = vec![None; graph.len()];
     for root in roots {
-        visiting.fill(false);
-        let res = graph.compute_worst_root(&root, is_tricore, &mut visiting, &mut memo)?;
+        stack_depth.fill(None);
+        local_best.fill(None);
+        let res = graph.compute_worst_root(
+            &root,
+            is_tricore,
+            &mut stack_depth,
+            &mut local_best,
+            &mut memo,
+        )?;
         entries.push(EntryReport {
             entry: root,
             worst_stack_bytes: res.stack_bytes,
@@ -1911,8 +2310,15 @@ pub fn analyze_elf_with_config(
     let mut isrs = Vec::new();
     let mut levels: BTreeMap<u32, IsrLevelReport> = BTreeMap::new();
     for spec in &cfg.isrs {
-        visiting.fill(false);
-        let res = graph.compute_worst_root(&spec.symbol, is_tricore, &mut visiting, &mut memo)?;
+        stack_depth.fill(None);
+        local_best.fill(None);
+        let res = graph.compute_worst_root(
+            &spec.symbol,
+            is_tricore,
+            &mut stack_depth,
+            &mut local_best,
+            &mut memo,
+        )?;
         // Hardware entry into a TriCore ISR saves 1 upper-context CSA frame.
         let wc_upper = if is_tricore {
             res.upper_csa
@@ -2931,10 +3337,11 @@ mod tests {
         );
         let graph = CallGraph::from_funcs(&funcs);
         assert!(graph.find_sccs().is_empty());
-        let mut visiting = vec![false; graph.len()];
+        let mut stack_depth = vec![None; graph.len()];
+        let mut local_best = vec![None; graph.len()];
         let mut memo = vec![None; graph.len()];
         let res = graph
-            .compute_worst_root("root", true, &mut visiting, &mut memo)
+            .compute_worst_root("root", true, &mut stack_depth, &mut local_best, &mut memo)
             .unwrap();
         assert_eq!(res.stack_bytes, 112);
         assert_eq!(res.total_csa(), 3); // root upper+lower (svlcx) + mid upper
@@ -3127,7 +3534,10 @@ mod tests {
                 has_dynamic_stack: false,
             }),
         ];
-        assert_eq!(graph.reconstruct_chain(0, &memo), vec!["a", "b"]);
+        assert_eq!(
+            graph.reconstruct_chain(0, &[None; 2], &memo),
+            vec!["a", "b"]
+        );
     }
 
     #[test]
@@ -4153,10 +4563,17 @@ mod tests {
         let graph = CallGraph::from_funcs(&funcs);
         assert!(graph.find_sccs().is_empty());
 
-        let mut visiting = vec![false; graph.len()];
+        let mut stack_depth = vec![None; graph.len()];
+        let mut local_best = vec![None; graph.len()];
         let mut memo = vec![None; graph.len()];
         let res = graph
-            .compute_worst_root("f_00000", true, &mut visiting, &mut memo)
+            .compute_worst_root(
+                "f_00000",
+                true,
+                &mut stack_depth,
+                &mut local_best,
+                &mut memo,
+            )
             .unwrap();
         assert_eq!(res.stack_bytes, (DEPTH as u64) * FRAME_BYTES);
         assert_eq!(res.upper_csa, (DEPTH - 1) as u64);
@@ -4184,15 +4601,250 @@ mod tests {
         assert_eq!(sccs[0].first().map(String::as_str), Some("f_00000"));
         assert_eq!(sccs[0].last().map(String::as_str), Some("f_39999"));
 
-        let mut visiting = vec![false; cyclic_graph.len()];
+        let mut stack_depth = vec![None; cyclic_graph.len()];
+        let mut local_best = vec![None; cyclic_graph.len()];
         let mut memo = vec![None; cyclic_graph.len()];
         let cyclic_res = cyclic_graph
-            .compute_worst_root("f_00000", true, &mut visiting, &mut memo)
+            .compute_worst_root(
+                "f_00000",
+                true,
+                &mut stack_depth,
+                &mut local_best,
+                &mut memo,
+            )
             .unwrap();
         assert!(cyclic_res.has_cycle);
         assert_eq!(cyclic_res.stack_bytes, (DEPTH as u64) * FRAME_BYTES);
         assert_eq!(cyclic_res.upper_csa, DEPTH as u64);
         assert_eq!(cyclic_res.lower_csa, 0);
         assert_eq!(cyclic_res.chain.len(), DEPTH);
+    }
+
+    #[test]
+    fn test_tricore_switch_jump_table_vs_fptr_table() {
+        let base_addr: u32 = 0x8000_0000;
+        let func_end: u32 = 0x8000_0080;
+        let jt_addr: u32 = 0x8001_0000;
+        let ext_func: u32 = 0x8000_0200;
+
+        let mut addr_to_func = BTreeMap::new();
+        addr_to_func.insert(base_addr, "switch_fn".to_string());
+        addr_to_func.insert(ext_func, "ext_fn".to_string());
+
+        let movh_a = |rd: u32, imm16: u32| -> [u8; 4] {
+            (0x91u32 | (imm16 << 12) | (rd << 28)).to_le_bytes()
+        };
+        let lea_bol = |rd: u32, rs1: u32, off16: u32| -> [u8; 4] {
+            let lo = off16 & 0x3F;
+            let mid = (off16 >> 6) & 0x0F;
+            let hi = (off16 >> 10) & 0x3F;
+            (0xD9u32 | (rd << 8) | (rs1 << 12) | (lo << 16) | (hi << 22) | (mid << 28))
+                .to_le_bytes()
+        };
+        let addsc_a = |rd: u32, rs2_a: u32, rs1_d: u32, shift: u32| -> [u8; 4] {
+            (0x01u32 | (rs1_d << 8) | (rs2_a << 12) | (shift << 16) | (0x60 << 20) | (rd << 28))
+                .to_le_bytes()
+        };
+        let ld_w_16 = |d_dst: u32, a_base: u32| -> [u8; 2] {
+            (0x54u16 | ((d_dst as u16) << 8) | ((a_base as u16) << 12)).to_le_bytes()
+        };
+        let mov_a_16 = |a_dst: u32, d_src: u32| -> [u8; 2] {
+            (0x60u16 | ((a_dst as u16) << 8) | ((d_src as u16) << 12)).to_le_bytes()
+        };
+        let ji_16 = |a_reg: u32| -> [u8; 2] { (0xDCu16 | ((a_reg as u16) << 8)).to_le_bytes() };
+
+        let mut code = Vec::new();
+        code.extend_from_slice(&movh_a(2, jt_addr >> 16));
+        code.extend_from_slice(&lea_bol(2, 2, jt_addr & 0xFFFF));
+        code.extend_from_slice(&addsc_a(2, 2, 4, 2));
+        code.extend_from_slice(&ld_w_16(2, 2));
+        code.extend_from_slice(&mov_a_16(2, 2));
+        code.extend_from_slice(&ji_16(2));
+
+        // Intra-function jump table: suppressed.
+        let mut jt_bytes = Vec::new();
+        jt_bytes.extend_from_slice(&0x8000_0020u32.to_le_bytes());
+        jt_bytes.extend_from_slice(&0x8000_0040u32.to_le_bytes());
+        jt_bytes.extend_from_slice(&0x8000_0060u32.to_le_bytes());
+        let mut directs = BTreeSet::new();
+        let mut indirects = Vec::new();
+        let mut has_svlcx = false;
+        decode_tricore_calls_with_rodata(
+            &code,
+            base_addr,
+            func_end,
+            &addr_to_func,
+            &[(jt_addr, &jt_bytes)],
+            &mut directs,
+            &mut indirects,
+            &mut has_svlcx,
+        );
+        assert!(indirects.is_empty(), "expected switch JT to be suppressed");
+
+        // Function-pointer table targeting an external function: fail closed.
+        let mut fptr_bytes = Vec::new();
+        fptr_bytes.extend_from_slice(&0x8000_0020u32.to_le_bytes());
+        fptr_bytes.extend_from_slice(&ext_func.to_le_bytes());
+        indirects.clear();
+        decode_tricore_calls_with_rodata(
+            &code,
+            base_addr,
+            func_end,
+            &addr_to_func,
+            &[(jt_addr, &fptr_bytes)],
+            &mut directs,
+            &mut indirects,
+            &mut has_svlcx,
+        );
+        assert_eq!(
+            indirects.len(),
+            1,
+            "expected external fptr table to remain reported"
+        );
+    }
+
+    #[test]
+    fn test_rh850_switch_jump_table_vs_fptr_table() {
+        let base_addr: u32 = 0x1000;
+        let func_end: u32 = 0x1080;
+        let jt_addr: u32 = 0x2000;
+        let ext_func: u32 = 0x1200;
+
+        let mut addr_to_func = BTreeMap::new();
+        addr_to_func.insert(base_addr, "switch_fn".to_string());
+        addr_to_func.insert(ext_func, "ext_fn".to_string());
+
+        let mov48 = |r1: u16, imm32: u32| -> [u8; 6] {
+            let hw0 = (0x0620u16 | r1).to_le_bytes();
+            let im = imm32.to_le_bytes();
+            [hw0[0], hw0[1], im[0], im[1], im[2], im[3]]
+        };
+        let shl16 =
+            |r2: u16, imm5: u16| -> [u8; 2] { ((r2 << 11) | (0b010110 << 5) | imm5).to_le_bytes() };
+        let add16 =
+            |r2: u16, r1: u16| -> [u8; 2] { ((r2 << 11) | (0b001110 << 5) | r1).to_le_bytes() };
+        let ld_w32 = |r2: u16, r1: u16, disp: u16| -> [u8; 4] {
+            let hw0 = ((r2 << 11) | (0b111001 << 5) | r1).to_le_bytes();
+            let hw1 = (disp | 1).to_le_bytes();
+            [hw0[0], hw0[1], hw1[0], hw1[1]]
+        };
+        let jmp16 = |r1: u16| -> [u8; 2] { (0x0060u16 | r1).to_le_bytes() };
+
+        // shl 2, r6; mov jt_addr, r7; add r6, r7; ld.w 0[r7], r8; jmp [r8]
+        let mut code = Vec::new();
+        code.extend_from_slice(&shl16(6, 2));
+        code.extend_from_slice(&mov48(7, jt_addr));
+        code.extend_from_slice(&add16(7, 6));
+        code.extend_from_slice(&ld_w32(8, 7, 0));
+        code.extend_from_slice(&jmp16(8));
+
+        let mut jt_bytes = Vec::new();
+        jt_bytes.extend_from_slice(&0x1020u32.to_le_bytes());
+        jt_bytes.extend_from_slice(&0x1040u32.to_le_bytes());
+        let mut directs = BTreeSet::new();
+        let mut indirects = Vec::new();
+        decode_rh850_calls_with_rodata(
+            &code,
+            base_addr,
+            func_end,
+            &addr_to_func,
+            &[(jt_addr, &jt_bytes)],
+            &mut directs,
+            &mut indirects,
+        );
+        assert!(indirects.is_empty(), "expected RH850 switch JT suppressed");
+
+        let mut fptr_bytes = Vec::new();
+        fptr_bytes.extend_from_slice(&0x1020u32.to_le_bytes());
+        fptr_bytes.extend_from_slice(&ext_func.to_le_bytes());
+        indirects.clear();
+        decode_rh850_calls_with_rodata(
+            &code,
+            base_addr,
+            func_end,
+            &addr_to_func,
+            &[(jt_addr, &fptr_bytes)],
+            &mut directs,
+            &mut indirects,
+        );
+        assert_eq!(
+            indirects.len(),
+            1,
+            "expected RH850 external fptr table to remain reported"
+        );
+    }
+
+    #[test]
+    fn test_cycle_memoization_does_not_underreport_alternate_entry() {
+        let mk_fn = |name: &str, frame: u64, callees: &[&str]| -> (String, FuncInfo) {
+            let direct_calls = callees
+                .iter()
+                .map(|c| CallEdge {
+                    target: (*c).to_string(),
+                    kind: CallEdgeKind::Call,
+                })
+                .collect();
+            (
+                name.to_string(),
+                FuncInfo {
+                    name: name.to_string(),
+                    addr: 0,
+                    size: 0,
+                    frame_bytes: frame,
+                    has_stack_size: true,
+                    stack_size_source: StackSizeSource::Section,
+                    has_svlcx: false,
+                    direct_calls,
+                    indirect_calls: 0,
+                    indirect_call_sites: Vec::new(),
+                    bound_indirect_callees: BTreeSet::new(),
+                },
+            )
+        };
+
+        // A -> B -> A and A -> D (1024 B).
+        let mut funcs = BTreeMap::new();
+        for (k, v) in [
+            mk_fn("A", 32, &["B", "D"]),
+            mk_fn("B", 64, &["A"]),
+            mk_fn("D", 1024, &[]),
+        ] {
+            funcs.insert(k, v);
+        }
+        let graph = CallGraph::from_funcs(&funcs);
+
+        // Traversal order 1: A first, then B.
+        let mut depth = vec![None; graph.len()];
+        let mut local_best = vec![None; graph.len()];
+        let mut memo = vec![None; graph.len()];
+        let res_a = graph
+            .compute_worst_root("A", false, &mut depth, &mut local_best, &mut memo)
+            .unwrap();
+        assert_eq!(res_a.stack_bytes, 32 + 1024);
+        assert!(res_a.has_cycle);
+        depth.fill(None);
+        local_best.fill(None);
+        let res_b = graph
+            .compute_worst_root("B", false, &mut depth, &mut local_best, &mut memo)
+            .unwrap();
+        assert_eq!(res_b.stack_bytes, 64 + 32 + 1024);
+        assert!(res_b.has_cycle);
+
+        // Traversal order 2: B first, then A.
+        let mut depth = vec![None; graph.len()];
+        let mut local_best = vec![None; graph.len()];
+        let mut memo = vec![None; graph.len()];
+        let res_b2 = graph
+            .compute_worst_root("B", false, &mut depth, &mut local_best, &mut memo)
+            .unwrap();
+        assert_eq!(res_b2.stack_bytes, 64 + 32 + 1024);
+        assert!(res_b2.has_cycle);
+        depth.fill(None);
+        local_best.fill(None);
+        let res_a2 = graph
+            .compute_worst_root("A", false, &mut depth, &mut local_best, &mut memo)
+            .unwrap();
+        assert_eq!(res_a2.stack_bytes, 32 + 1024);
+        assert!(res_a2.has_cycle);
     }
 }

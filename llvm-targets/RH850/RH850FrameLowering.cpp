@@ -251,6 +251,24 @@ void RH850FrameLowering::determineCalleeSaves(MachineFunction &MF,
     SavedRegs.set(RH850::R1);
 }
 
+static void emitRH850StackAdjustmentNoScratch(MachineBasicBlock &MBB,
+                                              MachineBasicBlock::iterator MBBI,
+                                              const DebugLoc &DL,
+                                              const RH850InstrInfo *TII,
+                                              int64_t Offset) {
+  while (Offset != 0) {
+    int64_t Chunk = Offset;
+    if (Chunk > 32764)
+      Chunk = 32764;
+    else if (Chunk < -32768)
+      Chunk = -32768;
+    BuildMI(MBB, MBBI, DL, TII->get(RH850::ADDI32_ri), RH850::R3)
+        .addReg(RH850::R3)
+        .addImm(Chunk);
+    Offset -= Chunk;
+  }
+}
+
 static void emitRH850StackAdjustment(MachineBasicBlock &MBB,
                                      MachineBasicBlock::iterator MBBI,
                                      const DebugLoc &DL,
@@ -620,9 +638,15 @@ void RH850FrameLowering::emitPrologue(MachineFunction &MF,
   MachineBasicBlock::iterator MBBI = MBB.begin();
   DebugLoc DL = (MBBI != MBB.end()) ? MBBI->getDebugLoc() : DebugLoc();
   uint64_t TotalStack = StackSize + VarArgsSaveSize;
+  const bool NoScratchAdj =
+      (IntKind != RH850IntKind::None && IntKind != RH850IntKind::EIBank);
   if (TotalStack != 0) {
-    emitRH850StackAdjustment(MBB, MBBI, DL, TII,
-                             -static_cast<int64_t>(TotalStack));
+    if (NoScratchAdj)
+      emitRH850StackAdjustmentNoScratch(MBB, MBBI, DL, TII,
+                                        -static_cast<int64_t>(TotalStack));
+    else
+      emitRH850StackAdjustment(MBB, MBBI, DL, TII,
+                               -static_cast<int64_t>(TotalStack));
     if (NeedsCFI)
       emitRH850CFI(MF, MBB, MBBI, DL, TII,
                    MCCFIInstruction::cfiDefCfaOffset(
@@ -814,8 +838,12 @@ void RH850FrameLowering::emitEpilogue(MachineFunction &MF,
                        nullptr, TRI->getDwarfRegNum(RH850::R3, true)));
   }
   if (TotalStack != 0) {
-    emitRH850StackAdjustment(*EpMBB, TermIt, EpDL, TII,
-                             static_cast<int64_t>(TotalStack));
+    if (IntKind != RH850IntKind::None && IntKind != RH850IntKind::EIBank)
+      emitRH850StackAdjustmentNoScratch(*EpMBB, TermIt, EpDL, TII,
+                                        static_cast<int64_t>(TotalStack));
+    else
+      emitRH850StackAdjustment(*EpMBB, TermIt, EpDL, TII,
+                               static_cast<int64_t>(TotalStack));
     if (NeedsCFI)
       emitRH850CFI(MF, *EpMBB, TermIt, EpDL, TII,
                    MCCFIInstruction::cfiDefCfaOffset(nullptr, 0));

@@ -953,18 +953,36 @@ index 5dbee88b1..5710b1ed7 100644
              arch @ (Arch::SpirV | Arch::Other(_)) => {
 diff --git a/compiler/rustc_target/src/callconv/rh850.rs b/compiler/rustc_target/src/callconv/rh850.rs
 new file mode 100644
-index 000000000..aacf0717b
+index 000000000..7c1151930
 --- /dev/null
 +++ b/compiler/rustc_target/src/callconv/rh850.rs
-@@ -0,0 +1,45 @@
-+use rustc_abi::TyAbiInterface;
+@@ -0,0 +1,70 @@
++use rustc_abi::{Reg, Size, TyAbiInterface};
 +
-+use crate::callconv::{ArgAbi, FnAbi};
++use crate::callconv::{ArgAbi, FnAbi, PassMode, Uniform};
 +use crate::spec::{HasTargetSpec, LlvmAbi};
 +
++fn coerce_small_aggregate<Ty>(arg: &mut ArgAbi<'_, Ty>) {
++    let bits = arg.layout.size.bits();
++    if bits == 0 {
++        arg.mode = PassMode::Ignore;
++    } else if bits <= 32 {
++        arg.cast_to(Reg::i32());
++    } else {
++        arg.cast_to(Uniform::new(Reg::i32(), Size::from_bytes(8)));
++    }
++}
++
 +fn classify_ret<Ty>(ret: &mut ArgAbi<'_, Ty>, is_ccrh: bool) {
-+    if ret.layout.is_aggregate() && (is_ccrh || ret.layout.size.bits() > 64) {
-+        ret.make_indirect();
++    if ret.layout.is_aggregate() {
++        let bits = ret.layout.size.bits();
++        if bits == 0 {
++            ret.mode = PassMode::Ignore;
++        } else if is_ccrh || bits > 64 {
++            ret.make_indirect();
++        } else {
++            coerce_small_aggregate(ret);
++        }
 +    } else {
 +        ret.extend_integer_width_to(32);
 +    }
@@ -978,8 +996,15 @@ index 000000000..aacf0717b
 +        arg.make_indirect();
 +        return;
 +    }
-+    if arg.layout.is_aggregate() && arg.layout.size.bits() > 64 {
-+        arg.make_indirect();
++    if arg.layout.is_aggregate() {
++        let bits = arg.layout.size.bits();
++        if bits == 0 {
++            arg.mode = PassMode::Ignore;
++        } else if bits > 64 {
++            arg.make_indirect();
++        } else {
++            coerce_small_aggregate(arg);
++        }
 +    } else {
 +        arg.extend_integer_width_to(32);
 +    }
@@ -1238,7 +1263,7 @@ index ae17e37e2..48744c1cf 100644
              | Arch::Other(_) => return None,
 diff --git a/compiler/rustc_target/src/spec/targets/rh850_g3m_unknown_none_ccrh.rs b/compiler/rustc_target/src/spec/targets/rh850_g3m_unknown_none_ccrh.rs
 new file mode 100644
-index 000000000..207d7fed5
+index 000000000..023216ab6
 --- /dev/null
 +++ b/compiler/rustc_target/src/spec/targets/rh850_g3m_unknown_none_ccrh.rs
 @@ -0,0 +1,42 @@
@@ -1249,7 +1274,7 @@ index 000000000..207d7fed5
 +
 +pub(crate) fn target() -> Target {
 +    Target {
-+        data_layout: "e-m:o-p:32:32-i64:32-n32-S32".into(),
++        data_layout: "e-m:o-p:32:32-i64:32-f64:32-n32-S32".into(),
 +        llvm_target: "rh850-unknown-none-ccrh".into(),
 +        metadata: TargetMetadata {
 +            description: Some("Renesas RH850 G3M / G3KH (CC-RH ABI)".into()),
@@ -1286,7 +1311,7 @@ index 000000000..207d7fed5
 +}
 diff --git a/compiler/rustc_target/src/spec/targets/rh850_g3m_unknown_none_eabi.rs b/compiler/rustc_target/src/spec/targets/rh850_g3m_unknown_none_eabi.rs
 new file mode 100644
-index 000000000..414164ba1
+index 000000000..a9c966390
 --- /dev/null
 +++ b/compiler/rustc_target/src/spec/targets/rh850_g3m_unknown_none_eabi.rs
 @@ -0,0 +1,41 @@
@@ -1297,7 +1322,7 @@ index 000000000..414164ba1
 +
 +pub(crate) fn target() -> Target {
 +    Target {
-+        data_layout: "e-m:e-p:32:32-i64:32-n32-S32".into(),
++        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S32".into(),
 +        llvm_target: "rh850-unknown-none-eabi".into(),
 +        metadata: TargetMetadata {
 +            description: Some("Renesas RH850 G3M / G3KH".into()),
@@ -1333,7 +1358,7 @@ index 000000000..414164ba1
 +}
 diff --git a/compiler/rustc_target/src/spec/targets/rh850_g3m_unknown_rustauto_eabi.rs b/compiler/rustc_target/src/spec/targets/rh850_g3m_unknown_rustauto_eabi.rs
 new file mode 100644
-index 000000000..253b7eb91
+index 000000000..f3745e375
 --- /dev/null
 +++ b/compiler/rustc_target/src/spec/targets/rh850_g3m_unknown_rustauto_eabi.rs
 @@ -0,0 +1,45 @@
@@ -1344,7 +1369,7 @@ index 000000000..253b7eb91
 +
 +pub(crate) fn target() -> Target {
 +    Target {
-+        data_layout: "e-m:e-p:32:32-i64:32-n32-S32".into(),
++        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S32".into(),
 +        llvm_target: "rh850-unknown-none-eabi".into(),
 +        metadata: TargetMetadata {
 +            description: Some("Renesas RH850 G3M / G3KH (std + unwind)".into()),
@@ -1384,7 +1409,7 @@ index 000000000..253b7eb91
 +}
 diff --git a/compiler/rustc_target/src/spec/targets/rh850_g4mh_unknown_none_ccrh.rs b/compiler/rustc_target/src/spec/targets/rh850_g4mh_unknown_none_ccrh.rs
 new file mode 100644
-index 000000000..e47750d67
+index 000000000..982df5ca6
 --- /dev/null
 +++ b/compiler/rustc_target/src/spec/targets/rh850_g4mh_unknown_none_ccrh.rs
 @@ -0,0 +1,42 @@
@@ -1395,7 +1420,7 @@ index 000000000..e47750d67
 +
 +pub(crate) fn target() -> Target {
 +    Target {
-+        data_layout: "e-m:o-p:32:32-i64:32-n32-S32".into(),
++        data_layout: "e-m:o-p:32:32-i64:32-f64:32-n32-S32".into(),
 +        llvm_target: "rh850-unknown-none-ccrh".into(),
 +        metadata: TargetMetadata {
 +            description: Some("Renesas RH850 G4MH (CC-RH ABI)".into()),
@@ -1432,7 +1457,7 @@ index 000000000..e47750d67
 +}
 diff --git a/compiler/rustc_target/src/spec/targets/rh850_g4mh_unknown_none_eabi.rs b/compiler/rustc_target/src/spec/targets/rh850_g4mh_unknown_none_eabi.rs
 new file mode 100644
-index 000000000..f07971213
+index 000000000..5421b58d5
 --- /dev/null
 +++ b/compiler/rustc_target/src/spec/targets/rh850_g4mh_unknown_none_eabi.rs
 @@ -0,0 +1,41 @@
@@ -1443,7 +1468,7 @@ index 000000000..f07971213
 +
 +pub(crate) fn target() -> Target {
 +    Target {
-+        data_layout: "e-m:e-p:32:32-i64:32-n32-S32".into(),
++        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S32".into(),
 +        llvm_target: "rh850-unknown-none-eabi".into(),
 +        metadata: TargetMetadata {
 +            description: Some("Renesas RH850 G4MH".into()),
@@ -1479,7 +1504,7 @@ index 000000000..f07971213
 +}
 diff --git a/compiler/rustc_target/src/spec/targets/rh850_g4mh_unknown_rustauto_eabi.rs b/compiler/rustc_target/src/spec/targets/rh850_g4mh_unknown_rustauto_eabi.rs
 new file mode 100644
-index 000000000..074ecc600
+index 000000000..65cfad3f5
 --- /dev/null
 +++ b/compiler/rustc_target/src/spec/targets/rh850_g4mh_unknown_rustauto_eabi.rs
 @@ -0,0 +1,45 @@
@@ -1490,7 +1515,7 @@ index 000000000..074ecc600
 +
 +pub(crate) fn target() -> Target {
 +    Target {
-+        data_layout: "e-m:e-p:32:32-i64:32-n32-S32".into(),
++        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S32".into(),
 +        llvm_target: "rh850-unknown-none-eabi".into(),
 +        metadata: TargetMetadata {
 +            description: Some("Renesas RH850 G4MH (std + unwind)".into()),
@@ -1530,7 +1555,7 @@ index 000000000..074ecc600
 +}
 diff --git a/compiler/rustc_target/src/spec/targets/tricore_tc162_unknown_none_eabi.rs b/compiler/rustc_target/src/spec/targets/tricore_tc162_unknown_none_eabi.rs
 new file mode 100644
-index 000000000..bb92f3921
+index 000000000..750fc634d
 --- /dev/null
 +++ b/compiler/rustc_target/src/spec/targets/tricore_tc162_unknown_none_eabi.rs
 @@ -0,0 +1,41 @@
@@ -1541,7 +1566,7 @@ index 000000000..bb92f3921
 +
 +pub(crate) fn target() -> Target {
 +    Target {
-+        data_layout: "e-m:e-p:32:32-i64:32-n32-S64".into(),
++        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S64".into(),
 +        llvm_target: "tricore-unknown-none-eabi".into(),
 +        metadata: TargetMetadata {
 +            description: Some("Infineon TriCore TC1.6.2 (AURIX TC2xx/TC3xx)".into()),
@@ -1577,7 +1602,7 @@ index 000000000..bb92f3921
 +}
 diff --git a/compiler/rustc_target/src/spec/targets/tricore_tc162_unknown_rustauto_eabi.rs b/compiler/rustc_target/src/spec/targets/tricore_tc162_unknown_rustauto_eabi.rs
 new file mode 100644
-index 000000000..48e141fc4
+index 000000000..ef41b13b1
 --- /dev/null
 +++ b/compiler/rustc_target/src/spec/targets/tricore_tc162_unknown_rustauto_eabi.rs
 @@ -0,0 +1,45 @@
@@ -1588,7 +1613,7 @@ index 000000000..48e141fc4
 +
 +pub(crate) fn target() -> Target {
 +    Target {
-+        data_layout: "e-m:e-p:32:32-i64:32-n32-S64".into(),
++        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S64".into(),
 +        llvm_target: "tricore-unknown-none-eabi".into(),
 +        metadata: TargetMetadata {
 +            description: Some("Infineon TriCore TC1.6.2 (AURIX TC2xx/TC3xx, std + unwind)".into()),
@@ -1628,7 +1653,7 @@ index 000000000..48e141fc4
 +}
 diff --git a/compiler/rustc_target/src/spec/targets/tricore_tc18_unknown_none_eabi.rs b/compiler/rustc_target/src/spec/targets/tricore_tc18_unknown_none_eabi.rs
 new file mode 100644
-index 000000000..5a0076504
+index 000000000..678ab4fdd
 --- /dev/null
 +++ b/compiler/rustc_target/src/spec/targets/tricore_tc18_unknown_none_eabi.rs
 @@ -0,0 +1,41 @@
@@ -1639,7 +1664,7 @@ index 000000000..5a0076504
 +
 +pub(crate) fn target() -> Target {
 +    Target {
-+        data_layout: "e-m:e-p:32:32-i64:32-n32-S64".into(),
++        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S64".into(),
 +        llvm_target: "tricore-unknown-none-eabi".into(),
 +        metadata: TargetMetadata {
 +            description: Some("Infineon TriCore TC1.8 (AURIX TC4xx)".into()),
@@ -1675,7 +1700,7 @@ index 000000000..5a0076504
 +}
 diff --git a/compiler/rustc_target/src/spec/targets/tricore_tc18_unknown_rustauto_eabi.rs b/compiler/rustc_target/src/spec/targets/tricore_tc18_unknown_rustauto_eabi.rs
 new file mode 100644
-index 000000000..f9994a87d
+index 000000000..843221080
 --- /dev/null
 +++ b/compiler/rustc_target/src/spec/targets/tricore_tc18_unknown_rustauto_eabi.rs
 @@ -0,0 +1,45 @@
@@ -1686,7 +1711,7 @@ index 000000000..f9994a87d
 +
 +pub(crate) fn target() -> Target {
 +    Target {
-+        data_layout: "e-m:e-p:32:32-i64:32-n32-S64".into(),
++        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S64".into(),
 +        llvm_target: "tricore-unknown-none-eabi".into(),
 +        metadata: TargetMetadata {
 +            description: Some("Infineon TriCore TC1.8 (AURIX TC4xx, std + unwind)".into()),

@@ -190,43 +190,87 @@ static bool is_ptr_type(const std::type_info *ti) noexcept {
   return v1 == v2;
 }
 
-extern "C" const void *__rustauto_catch_match(const std::type_info *thrown_ti,
-                                              const std::type_info *catch_ti,
-                                              void *thrown_obj) noexcept {
-  if (!catch_ti)
-    return thrown_obj;
-  if (!thrown_ti)
-    return nullptr;
-  if (type_eq(thrown_ti, catch_ti))
-    return thrown_obj;
-  if (is_si_type(thrown_ti) || is_vmi_type(thrown_ti)) {
-    return find_public_base(thrown_obj,
-                            static_cast<const __class_type_info *>(thrown_ti),
-                            static_cast<const __class_type_info *>(catch_ti));
+static bool is_public_base_type(const __class_type_info *src_ti,
+                                const __class_type_info *dst_ti) noexcept {
+  if (!src_ti || !dst_ti)
+    return false;
+  if (type_eq(src_ti, dst_ti))
+    return true;
+  if (is_si_type(src_ti)) {
+    const auto *si = static_cast<const __si_class_type_info *>(src_ti);
+    return is_public_base_type(si->__base_type, dst_ti);
   }
-  if (is_ptr_type(thrown_ti) && is_ptr_type(catch_ti)) {
+  if (is_vmi_type(src_ti)) {
+    const auto *vmi = static_cast<const __vmi_class_type_info *>(src_ti);
+    for (unsigned int i = 0; i < vmi->__base_count; ++i) {
+      const __base_class_type_info &bi = vmi->__base_info[i];
+      if (!bi.is_public())
+        continue;
+      if (is_public_base_type(bi.__base_type, dst_ti))
+        return true;
+    }
+  }
+  return false;
+}
+
+extern "C" bool __rustauto_catch_match(const std::type_info *thrown_ti,
+                                       const std::type_info *catch_ti,
+                                       void *thrown_obj,
+                                       void **out_adjusted) noexcept {
+  if (!catch_ti) {
+    *out_adjusted = thrown_obj;
+    return true;
+  }
+  if (!thrown_ti)
+    return false;
+  if (is_ptr_type(thrown_ti)) {
+    if (!is_ptr_type(catch_ti))
+      return false;
     const auto *tp = static_cast<const __pointer_type_info *>(thrown_ti);
     const auto *cp = static_cast<const __pointer_type_info *>(catch_ti);
     if (!tp->__pointee || !cp->__pointee)
-      return nullptr;
+      return false;
     /* Require catch to be at least as cv-qualified as thrown (bit 0 = const, bit 1 = volatile). */
     if ((tp->__flags & ~cp->__flags) != 0u)
-      return nullptr;
-    if (type_eq(tp->__pointee, cp->__pointee))
-      return thrown_obj;
+      return false;
+    void *inner = *reinterpret_cast<void *const *>(thrown_obj);
+    if (type_eq(tp->__pointee, cp->__pointee) || type_eq(cp->__pointee, &typeid(void))) {
+      *out_adjusted = inner;
+      return true;
+    }
     if (is_si_type(tp->__pointee) || is_vmi_type(tp->__pointee)) {
-      void *inner = *reinterpret_cast<void *const *>(thrown_obj);
-      if (!inner)
-        return thrown_obj;
-      const void *adj = find_public_base(
-          inner,
-          static_cast<const __class_type_info *>(tp->__pointee),
-          static_cast<const __class_type_info *>(cp->__pointee));
-      if (adj)
-        return adj;
+      if (!inner) {
+        if (is_public_base_type(static_cast<const __class_type_info *>(tp->__pointee),
+                                static_cast<const __class_type_info *>(cp->__pointee))) {
+          *out_adjusted = nullptr;
+          return true;
+        }
+        return false;
+      }
+      if (const void *adj = find_public_base(
+              inner,
+              static_cast<const __class_type_info *>(tp->__pointee),
+              static_cast<const __class_type_info *>(cp->__pointee))) {
+        *out_adjusted = const_cast<void *>(adj);
+        return true;
+      }
+    }
+    return false;
+  }
+  if (type_eq(thrown_ti, catch_ti)) {
+    *out_adjusted = thrown_obj;
+    return true;
+  }
+  if (is_si_type(thrown_ti) || is_vmi_type(thrown_ti)) {
+    if (const void *adj = find_public_base(
+            thrown_obj,
+            static_cast<const __class_type_info *>(thrown_ti),
+            static_cast<const __class_type_info *>(catch_ti))) {
+      *out_adjusted = const_cast<void *>(adj);
+      return true;
     }
   }
-  return nullptr;
+  return false;
 }
 
 } // namespace __cxxabiv1

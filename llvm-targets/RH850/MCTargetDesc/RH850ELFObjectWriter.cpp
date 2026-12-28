@@ -42,6 +42,8 @@ protected:
       return ELF::R_V850_17_PCREL;
     case RH850::fixup_rh850_pcrel22:
       return ELF::R_V850_22_PCREL;
+    case RH850::fixup_rh850_loop16:
+      return ELF::R_V850_PC16U;
     case RH850::fixup_rh850_sda16:
       return ELF::R_V850_SDA_16_16_OFFSET;
     case RH850::fixup_rh850_sda15_16:

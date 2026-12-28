@@ -1,6 +1,6 @@
 {
   "llvm-target": "rh850-unknown-none-ccrh",
-  "data-layout": "e-m:o-p:32:32-i64:32-n32-S32",
+  "data-layout": "e-m:o-p:32:32-i64:32-f64:32-n32-S32",
   "arch": "rh850",
   "cpu": "rh850g4mh",
   "features": "+g4mh,+fpu,+hv",

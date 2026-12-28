@@ -1,6 +1,6 @@
 {
   "llvm-target": "tricore-unknown-none-eabi",
-  "data-layout": "e-m:e-p:32:32-i64:32-n32-S64",
+  "data-layout": "e-m:e-p:32:32-i64:32-f64:32-n32-S64",
   "arch": "tricore",
   "cpu": "tc49x",
   "features": "+tc18,+fpu,+dfpu,+hv",

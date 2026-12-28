@@ -52,6 +52,7 @@ class function<R(Args...)> {
     R (*call)(void *, Args...);
     void (*destroy)(void *);
     void (*clone)(const void *, void *);
+    size_t size;
   };
 
   alignas(8) unsigned char buf_[kInlineSize];
@@ -79,10 +80,11 @@ public:
     using Fn = remove_cvref_t<F>;
     static const VTable vt = {
         [](void *p, Args... args) -> R {
-          return (*static_cast<Fn *>(p))(forward<Args>(args)...);
+          return (*static_cast<Fn *>(p))(std::forward<Args>(args)...);
         },
         [](void *p) { static_cast<Fn *>(p)->~Fn(); },
         [](const void *src, void *dst) { new (dst) Fn(*static_cast<const Fn *>(src)); },
+        sizeof(Fn),
     };
     if constexpr (sizeof(Fn) <= kInlineSize && alignof(Fn) <= 8u) {
       obj_ = buf_;
@@ -91,20 +93,28 @@ public:
       obj_ = operator new(sizeof(Fn));
       on_heap_ = true;
     }
-    new (obj_) Fn(forward<F>(fn));
+    new (obj_) Fn(std::forward<F>(fn));
     vt_ = &vt;
   }
 
   function(const function &other) {
     if (!other.vt_)
       return;
-    obj_ = other.on_heap_ ? operator new(kInlineSize) : buf_;
+    obj_ = other.on_heap_ ? operator new(other.vt_->size) : buf_;
     on_heap_ = other.on_heap_;
     other.vt_->clone(other.obj_, obj_);
     vt_ = other.vt_;
   }
 
-  function(function &&other) noexcept { *this = move(other); }
+  function &operator=(const function &other) {
+    if (this != &other) {
+      function tmp(other);
+      *this = std::move(tmp);
+    }
+    return *this;
+  }
+
+  function(function &&other) noexcept { *this = std::move(other); }
 
   ~function() { reset(); }
 
@@ -140,7 +150,7 @@ public:
   R operator()(Args... args) const {
     if (!vt_)
       abort();
-    return vt_->call(obj_, forward<Args>(args)...);
+    return vt_->call(obj_, std::forward<Args>(args)...);
   }
 };
 

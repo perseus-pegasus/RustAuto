@@ -177,6 +177,10 @@ test-c-runtime-host: ## Build and run host C runtime allocator and RTT console t
 		build/c-runtime-host/cxxabi_irqhook.o \
 		-lm -o build/c-runtime-host/lock_irqsave_test
 	build/c-runtime-host/lock_irqsave_test
+	$(HOST_CXX) -std=c++17 -O2 -fno-exceptions -fno-rtti -nostdinc++ -nostdlibinc \
+		-I runtime/c/include/c++/v1 -I runtime/c/include -Wall -Werror \
+		tests/runtime/std_function_copy_test.cpp -o build/c-runtime-host/std_function_copy_test
+	build/c-runtime-host/std_function_copy_test
 
 test-python-host: ## Run offline Python unittest suites (ELF32, HIL helpers, QEMU trace tailing, SBOM, release packaging, CC-RH multilib)
 	python3 -m unittest scripts/test_elf32_util.py

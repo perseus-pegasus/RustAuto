@@ -54,7 +54,7 @@ pub const TARGET_CATALOG: &[CatalogTarget] = &[
     CatalogTarget {
         triple: "tricore-tc162-unknown-none-eabi",
         llvm_target: "tricore-unknown-none-eabi",
-        data_layout: "e-m:e-p:32:32-i64:32-n32-S64",
+        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S64",
         arch_str: "tricore",
         arch: Architecture::TriCore,
         default_cpu: "tc37x",
@@ -84,7 +84,7 @@ pub const TARGET_CATALOG: &[CatalogTarget] = &[
     CatalogTarget {
         triple: "tricore-tc18-unknown-none-eabi",
         llvm_target: "tricore-unknown-none-eabi",
-        data_layout: "e-m:e-p:32:32-i64:32-n32-S64",
+        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S64",
         arch_str: "tricore",
         arch: Architecture::TriCore,
         default_cpu: "tc49x",
@@ -114,7 +114,7 @@ pub const TARGET_CATALOG: &[CatalogTarget] = &[
     CatalogTarget {
         triple: "rh850-g3m-unknown-none-eabi",
         llvm_target: "rh850-unknown-none-eabi",
-        data_layout: "e-m:e-p:32:32-i64:32-n32-S32",
+        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S32",
         arch_str: "rh850",
         arch: Architecture::Rh850,
         default_cpu: "rh850g3m",
@@ -144,7 +144,7 @@ pub const TARGET_CATALOG: &[CatalogTarget] = &[
     CatalogTarget {
         triple: "rh850-g3m-unknown-none-ccrh",
         llvm_target: "rh850-unknown-none-ccrh",
-        data_layout: "e-m:o-p:32:32-i64:32-n32-S32",
+        data_layout: "e-m:o-p:32:32-i64:32-f64:32-n32-S32",
         arch_str: "rh850",
         arch: Architecture::Rh850,
         default_cpu: "rh850g3m",
@@ -174,7 +174,7 @@ pub const TARGET_CATALOG: &[CatalogTarget] = &[
     CatalogTarget {
         triple: "rh850-g4mh-unknown-none-eabi",
         llvm_target: "rh850-unknown-none-eabi",
-        data_layout: "e-m:e-p:32:32-i64:32-n32-S32",
+        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S32",
         arch_str: "rh850",
         arch: Architecture::Rh850,
         default_cpu: "rh850g4mh",
@@ -204,7 +204,7 @@ pub const TARGET_CATALOG: &[CatalogTarget] = &[
     CatalogTarget {
         triple: "rh850-g4mh-unknown-none-ccrh",
         llvm_target: "rh850-unknown-none-ccrh",
-        data_layout: "e-m:o-p:32:32-i64:32-n32-S32",
+        data_layout: "e-m:o-p:32:32-i64:32-f64:32-n32-S32",
         arch_str: "rh850",
         arch: Architecture::Rh850,
         default_cpu: "rh850g4mh",
@@ -234,7 +234,7 @@ pub const TARGET_CATALOG: &[CatalogTarget] = &[
     CatalogTarget {
         triple: "tricore-tc162-unknown-rustauto-eabi",
         llvm_target: "tricore-unknown-none-eabi",
-        data_layout: "e-m:e-p:32:32-i64:32-n32-S64",
+        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S64",
         arch_str: "tricore",
         arch: Architecture::TriCore,
         default_cpu: "tc37x",
@@ -264,7 +264,7 @@ pub const TARGET_CATALOG: &[CatalogTarget] = &[
     CatalogTarget {
         triple: "tricore-tc18-unknown-rustauto-eabi",
         llvm_target: "tricore-unknown-none-eabi",
-        data_layout: "e-m:e-p:32:32-i64:32-n32-S64",
+        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S64",
         arch_str: "tricore",
         arch: Architecture::TriCore,
         default_cpu: "tc49x",
@@ -294,7 +294,7 @@ pub const TARGET_CATALOG: &[CatalogTarget] = &[
     CatalogTarget {
         triple: "rh850-g3m-unknown-rustauto-eabi",
         llvm_target: "rh850-unknown-none-eabi",
-        data_layout: "e-m:e-p:32:32-i64:32-n32-S32",
+        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S32",
         arch_str: "rh850",
         arch: Architecture::Rh850,
         default_cpu: "rh850g3m",
@@ -324,7 +324,7 @@ pub const TARGET_CATALOG: &[CatalogTarget] = &[
     CatalogTarget {
         triple: "rh850-g4mh-unknown-rustauto-eabi",
         llvm_target: "rh850-unknown-none-eabi",
-        data_layout: "e-m:e-p:32:32-i64:32-n32-S32",
+        data_layout: "e-m:e-p:32:32-i64:32-f64:32-n32-S32",
         arch_str: "rh850",
         arch: Architecture::Rh850,
         default_cpu: "rh850g4mh",

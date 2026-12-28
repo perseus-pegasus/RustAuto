@@ -134,7 +134,49 @@ int main() {
   }
   h = (h ^ static_cast<uint32_t>(g_dtor_count - dtor_before)) * 16777619u;
 
-  /* 6. 40-iteration throw/catch stress loop (> 32 CSAs proves zero leak) */
+  /* 6. Pointer exception catches (exact, cv-qualified, base adjustment, null) */
+  int target_int = 1234;
+  try {
+    throw &target_int;
+    return 101;
+  } catch (const int *p) {
+    if (!p || *p != 1234)
+      return 102;
+    h = (h ^ static_cast<uint32_t>(*p)) * 16777619u;
+  }
+  ExDerived ptr_d(11, 22, 33);
+  try {
+    throw &ptr_d;
+    return 103;
+  } catch (ExMixin *m) {
+    if (!m || m->mix() != (22 * 3 + 33))
+      return 104;
+    h = (h ^ static_cast<uint32_t>(m->mix())) * 16777619u;
+  }
+  try {
+    ExDerived *null_d = nullptr;
+    throw null_d;
+    return 105;
+  } catch (ExBase *b) {
+    if (b != nullptr)
+      return 106;
+    h = (h ^ 0x55AAu) * 16777619u;
+  }
+  try {
+    try {
+      int *null_i = nullptr;
+      throw null_i;
+    } catch (ExBase *) {
+      return 107;
+    }
+    return 108;
+  } catch (const int *p) {
+    if (p != nullptr)
+      return 109;
+    h = (h ^ 0xAA55u) * 16777619u;
+  }
+
+  /* 7. 40-iteration throw/catch stress loop (> 32 CSAs proves zero leak) */
   volatile uint32_t loop_acc = 0u;
   for (volatile int i = 1; i <= 40; ++i) {
     try {

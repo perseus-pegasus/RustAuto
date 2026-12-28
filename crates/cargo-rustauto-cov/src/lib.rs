@@ -2053,7 +2053,7 @@ pub struct CoverageSummary {
     pub function_pct: Option<f64>,
     pub line_pct: Option<f64>,
     pub branch_pct: Option<f64>,
-    pub mcdc_pct: f64,
+    pub mcdc_pct: Option<f64>,
 }
 
 fn is_report_separator_line(line: &str) -> bool {
@@ -2096,8 +2096,39 @@ pub fn parse_llvm_cov_report(report: &str) -> Result<CoverageSummary, String> {
         ));
     };
 
+    let tokens: Vec<&str> = line.split_whitespace().collect();
+    // Standard LLVM 22 `llvm-cov report --show-mcdc-summary` TOTAL row has 16 tokens:
+    // TOTAL + 5 triples of (Total, Missed, Cover). Cover slots are indices 3, 6, 9, 12, 15.
+    if tokens.len() == 16 {
+        let parse_slot = |idx: usize, label: &str| -> Result<Option<f64>, String> {
+            let tok = tokens[idx];
+            if tok == "-" {
+                return Ok(None);
+            }
+            let num_s = tok.strip_suffix('%').ok_or_else(|| {
+                format!("unexpected {label} value '{tok}' in TOTAL row:\n{report}")
+            })?;
+            parse_percentage(num_s, "llvm-cov TOTAL percentage").map(Some)
+        };
+        let region_pct = parse_slot(3, "region")?;
+        let function_pct = parse_slot(6, "function")?;
+        let line_pct = parse_slot(9, "line")?;
+        let branch_pct = parse_slot(12, "branch")?;
+        let mcdc_pct = parse_slot(15, "MC/DC")?;
+        return Ok(CoverageSummary {
+            region_pct,
+            function_pct,
+            line_pct,
+            branch_pct,
+            mcdc_pct,
+        });
+    }
+
     let mut pcts: Vec<f64> = Vec::new();
-    for tok in line.split_whitespace() {
+    for tok in &tokens[1..] {
+        if tok == &"-" {
+            continue;
+        }
         if let Some(num_s) = tok.strip_suffix('%') {
             let v = parse_percentage(num_s, "llvm-cov TOTAL percentage")?;
             pcts.push(v);
@@ -2106,8 +2137,19 @@ pub fn parse_llvm_cov_report(report: &str) -> Result<CoverageSummary, String> {
     if pcts.is_empty() {
         return Err(format!("TOTAL row has no percentages:\n{report}"));
     }
-    let mcdc_pct = *pcts.last().unwrap();
-    let (region_pct, function_pct, line_pct, branch_pct) = if pcts.len() >= 5 {
+    let mcdc_pct = if tokens.last().copied() == Some("-") {
+        None
+    } else {
+        Some(*pcts.last().unwrap())
+    };
+    let (region_pct, function_pct, line_pct, branch_pct) = if mcdc_pct.is_none() {
+        (
+            pcts.first().copied(),
+            pcts.get(1).copied(),
+            pcts.get(2).copied(),
+            pcts.get(3).copied(),
+        )
+    } else if pcts.len() >= 5 {
         (Some(pcts[0]), Some(pcts[1]), Some(pcts[2]), Some(pcts[3]))
     } else if pcts.len() == 4 {
         (Some(pcts[0]), Some(pcts[1]), Some(pcts[2]), None)
@@ -2161,12 +2203,17 @@ pub fn evaluate_thresholds(
     thresholds: &ThresholdConfig,
 ) -> ThresholdVerdict {
     let mut failures = Vec::new();
-    check_threshold(
-        "MC/DC",
-        Some(summary.mcdc_pct),
-        thresholds.min_mcdc,
-        &mut failures,
-    );
+    if !thresholds.min_mcdc.is_finite()
+        || thresholds.min_mcdc > 0.0
+        || summary.mcdc_pct.is_some_and(|v| !v.is_finite())
+    {
+        check_threshold(
+            "MC/DC",
+            summary.mcdc_pct,
+            thresholds.min_mcdc,
+            &mut failures,
+        );
+    }
     if let Some(min_br) = thresholds.min_branch {
         check_threshold("Branch", summary.branch_pct, min_br, &mut failures);
     }
@@ -2967,7 +3014,7 @@ pub fn render_audit_manifest_json(manifest: &AuditManifest) -> String {
         fmt_opt_f64(manifest.summary.function_pct),
         fmt_opt_f64(manifest.summary.line_pct),
         fmt_opt_f64(manifest.summary.branch_pct),
-        fmt_f64(manifest.summary.mcdc_pct),
+        fmt_opt_f64(manifest.summary.mcdc_pct),
         fmt_f64(manifest.thresholds.min_mcdc),
         fmt_opt_f64(manifest.thresholds.min_branch),
         fmt_opt_f64(manifest.thresholds.min_line),
@@ -3021,7 +3068,7 @@ pub fn render_json_report(rep: &CoverageReport) -> String {
         .collect();
     let (mcdc_str, region_str, fn_str, line_str, branch_str) = match &rep.summary {
         Some(s) => (
-            fmt_f64(s.mcdc_pct),
+            fmt_opt_f64(s.mcdc_pct),
             fmt_opt_f64(s.region_pct),
             fmt_opt_f64(s.function_pct),
             fmt_opt_f64(s.line_pct),
@@ -3226,7 +3273,7 @@ TOTAL                               7                 0   100.00%           1   
         assert_eq!(sum.function_pct, Some(100.0));
         assert_eq!(sum.line_pct, Some(100.0));
         assert_eq!(sum.branch_pct, Some(100.0));
-        assert_eq!(sum.mcdc_pct, 100.0);
+        assert_eq!(sum.mcdc_pct, Some(100.0));
         assert!(evaluate_thresholds(&sum, &ThresholdConfig::default()).passed);
 
         let partial_report = "\
@@ -3234,7 +3281,7 @@ TOTAL                               7                 0   100.00%           1   
 ";
         let psum = parse_llvm_cov_report(partial_report).unwrap();
         assert_eq!(psum.branch_pct, Some(83.33));
-        assert_eq!(psum.mcdc_pct, 66.67);
+        assert_eq!(psum.mcdc_pct, Some(66.67));
 
         let verdict = evaluate_thresholds(&psum, &ThresholdConfig::default());
         assert!(!verdict.passed);
@@ -3263,7 +3310,7 @@ TOTAL                               7                 0   100.00%           1   
             assert_eq!(sum.function_pct, Some(100.0), "filename={filename}");
             assert_eq!(sum.line_pct, Some(54.55), "filename={filename}");
             assert_eq!(sum.branch_pct, Some(66.67), "filename={filename}");
-            assert_eq!(sum.mcdc_pct, 66.67, "filename={filename}");
+            assert_eq!(sum.mcdc_pct, Some(66.67), "filename={filename}");
 
             let thresholds = ThresholdConfig {
                 min_mcdc: 100.0,
@@ -3461,7 +3508,7 @@ TOTAL                 15      0 100.00%
                 function_pct: Some(100.0),
                 line_pct: Some(100.0),
                 branch_pct: Some(100.0),
-                mcdc_pct: 100.0,
+                mcdc_pct: Some(100.0),
             }),
             thresholds: ThresholdConfig::default(),
             verdict: ThresholdVerdict {
@@ -4086,6 +4133,38 @@ rustflags = ["-C", "link-arg=-T../../bsp/rh850-u2x/memory.x"]
     }
 
     #[test]
+    fn parse_llvm_cov_report_rejects_dash_mcdc_instead_of_aliasing_branch() {
+        let dash_report = "\
+Filename                      Regions    Missed Regions     Cover   Functions  Missed Functions  Executed       Lines      Missed Lines     Cover    Branches   Missed Branches     Cover    MC/DC Conditions   Missed Conditions     Cover
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+foo.c                               4                 0   100.00%           1                 0   100.00%           4                 0   100.00%           2                 0   100.00%                   0                   0         -
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+TOTAL                               4                 0   100.00%           1                 0   100.00%           4                 0   100.00%           2                 0   100.00%                   0                   0         -
+";
+        let sum = parse_llvm_cov_report(dash_report).unwrap();
+        assert_eq!(sum.branch_pct, Some(100.0));
+        assert_eq!(sum.mcdc_pct, None);
+
+        let strict_verdict = evaluate_thresholds(&sum, &ThresholdConfig::default());
+        assert!(!strict_verdict.passed);
+        assert!(
+            strict_verdict
+                .failures
+                .iter()
+                .any(|f| f.contains("MC/DC coverage unavailable")),
+            "failures={:?}",
+            strict_verdict.failures
+        );
+
+        let branch_only = ThresholdConfig {
+            min_mcdc: 0.0,
+            min_branch: Some(100.0),
+            min_line: None,
+        };
+        assert!(evaluate_thresholds(&sum, &branch_only).passed);
+    }
+
+    #[test]
     fn parse_llvm_cov_report_rejects_non_finite_and_out_of_range_percentages() {
         for bad in ["NaN%", "inf%", "-inf%", "-1.00%", "101.00%"] {
             let report =
@@ -4098,8 +4177,8 @@ rustflags = ["-C", "link-arg=-T../../bsp/rh850-u2x/memory.x"]
 
         let neg_zero = "TOTAL 7 0 100.00% 1 0 100.00% 7 0 100.00% 6 0 100.00% 3 0 -0.00%\n";
         let sum = parse_llvm_cov_report(neg_zero).unwrap();
-        assert_eq!(sum.mcdc_pct, 0.0);
-        assert!(!sum.mcdc_pct.is_sign_negative());
+        assert_eq!(sum.mcdc_pct, Some(0.0));
+        assert!(!sum.mcdc_pct.unwrap().is_sign_negative());
     }
 
     #[test]
@@ -4118,7 +4197,7 @@ rustflags = ["-C", "link-arg=-T../../bsp/rh850-u2x/memory.x"]
                 function_pct: Some(100.0),
                 line_pct: Some(bad),
                 branch_pct: Some(bad),
-                mcdc_pct: bad,
+                mcdc_pct: Some(bad),
             };
             let verdict = evaluate_thresholds(&sum, &strict_thresholds);
             assert!(
@@ -4134,7 +4213,7 @@ rustflags = ["-C", "link-arg=-T../../bsp/rh850-u2x/memory.x"]
             function_pct: Some(0.0),
             line_pct: Some(0.0),
             branch_pct: Some(0.0),
-            mcdc_pct: 0.0,
+            mcdc_pct: Some(0.0),
         };
         for bad in non_finite {
             let thresholds = ThresholdConfig {
@@ -4156,7 +4235,7 @@ rustflags = ["-C", "link-arg=-T../../bsp/rh850-u2x/memory.x"]
             function_pct: Some(100.0),
             line_pct: Some(99.9999999995),
             branch_pct: Some(99.9999999995),
-            mcdc_pct: 99.9999999995,
+            mcdc_pct: Some(99.9999999995),
         };
         let verdict = evaluate_thresholds(&near_100, &strict_thresholds);
         assert!(verdict.passed);
@@ -4176,7 +4255,7 @@ rustflags = ["-C", "link-arg=-T../../bsp/rh850-u2x/memory.x"]
                 function_pct: Some(f64::INFINITY),
                 line_pct: Some(f64::NEG_INFINITY),
                 branch_pct: Some(-0.0),
-                mcdc_pct: f64::NAN,
+                mcdc_pct: Some(f64::NAN),
             }),
             thresholds: ThresholdConfig {
                 min_mcdc: f64::NAN,
@@ -4467,7 +4546,7 @@ not valid json mentioning \"compiler-artifact\" and \"executable\":\"/bad/path\"
                 function_pct: Some(100.0),
                 line_pct: Some(100.0),
                 branch_pct: Some(100.0),
-                mcdc_pct: 100.0,
+                mcdc_pct: Some(100.0),
             },
             thresholds: ThresholdConfig::default(),
             verdict: ThresholdVerdict {
