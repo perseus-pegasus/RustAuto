@@ -50,11 +50,13 @@ FunctionPass *createTriCoreISelDag(TriCoreTargetMachine &TM,
                                    CodeGenOptLevel OptLevel);
 FunctionPass *createTriCoreCompressInstPass();
 FunctionPass *createTriCoreLoopOptPass();
+FunctionPass *createTriCoreCodeSizePhiFoldPass();
 
 void initializeTriCoreAsmPrinterPass(PassRegistry &);
 void initializeTriCoreDAGToDAGISelLegacyPass(PassRegistry &);
 void initializeTriCoreCompressInstPassPass(PassRegistry &);
 void initializeTriCoreLoopOptPassPass(PassRegistry &);
+void initializeTriCoreCodeSizePhiFoldPassPass(PassRegistry &);
 
 } // end namespace llvm
 

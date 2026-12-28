@@ -38,6 +38,7 @@ add_llvm_target(TriCoreCodeGen
   Support
   Target
   TargetParser
+  TransformUtils
   TriCoreDesc
   TriCoreInfo
 

@@ -158,11 +158,8 @@ test-opt-size: test-link test-fpu ## Verify code-size compression (-Oz) & schedu
 	python3 scripts/elf32_util.py check-size build/rustc/tricore_exec_oz.elf build/rustc/tricore_exec_o2.elf --max-small 512 --label "opt-size TriCore exec"
 	python3 scripts/elf32_util.py check-size build/rustc/coremark_oz.tricore.o build/rustc/coremark_o2.tricore.o --max-small 1100 --label "opt-size TriCore CoreMark"
 	python3 scripts/elf32_util.py check-size build/rustc/coremark_oz.rh850.o build/rustc/coremark_o2.rh850.o --max-small 960 --label "opt-size RH850 CoreMark"
-	# The 3-function nostd_core_smoke.rs micro-kernel skips speculative if-conversion under -Oz
-	# (166B vs 152B on TriCore, 142B vs 140B on RH850), while tricore_exec and both CoreMark
-	# benchmarks enforce strict Oz <= O2.
-	python3 scripts/elf32_util.py check-size build/rustc/nostd_oz.tricore.o build/rustc/nostd_o2.tricore.o --max-small 176 --max-delta 16 --label "opt-size TriCore nostd budget"
-	python3 scripts/elf32_util.py check-size build/rustc/nostd_oz.rh850.o build/rustc/nostd_o2.rh850.o --max-small 152 --max-delta 4 --label "opt-size RH850 nostd budget"
+	python3 scripts/elf32_util.py check-size build/rustc/nostd_oz.tricore.o build/rustc/nostd_o2.tricore.o --max-small 176 --label "opt-size TriCore nostd budget"
+	python3 scripts/elf32_util.py check-size build/rustc/nostd_oz.rh850.o build/rustc/nostd_o2.rh850.o --max-small 152 --label "opt-size RH850 nostd budget"
 	$(LLVM_OBJDUMP) -d --mcpu=rh850g4mh build/rustc/fpu_smoke.rh850.o > build/rustc/fpu_smoke.rh850.dis
 	$(call CHECK_DISASM,build/rustc/fpu_smoke.rh850.dis,rh850 fpu_smoke,"cmpf\.s" "trfsr" "trncf\.suw" "cvtf\.uws")
 	$(LLVM_OBJDUMP) -d --mcpu=rh850g4mh build/rustc/rh850_exec_smoke.elf > build/rustc/rh850_exec_smoke.dis

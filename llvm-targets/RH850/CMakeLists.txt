@@ -37,6 +37,7 @@ add_llvm_target(RH850CodeGen
   Support
   Target
   TargetParser
+  TransformUtils
   RH850Desc
   RH850Info
 
