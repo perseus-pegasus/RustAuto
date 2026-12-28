@@ -50,12 +50,14 @@ fmt: ## Format all workspace and standalone Rust crates with rustfmt
 	@set -e; for m in $(STANDALONE_CARGO_MANIFESTS); do \
 		PATH="$(HOME)/.cargo/bin:$(PATH)" $(CARGO) fmt --manifest-path "$$m"; \
 	done
+	PATH="$(HOME)/.cargo/bin:$(PATH)" rustfmt --edition 2024 crates/rustauto-profiler-builtins/src/lib.rs
 
 fmt-check: ## Check Rust formatting across workspace and standalone crates
 	PATH="$(HOME)/.cargo/bin:$(PATH)" $(CARGO) fmt --all -- --check
 	@set -e; for m in $(STANDALONE_CARGO_MANIFESTS); do \
 		PATH="$(HOME)/.cargo/bin:$(PATH)" $(CARGO) fmt --manifest-path "$$m" -- --check; \
 	done
+	PATH="$(HOME)/.cargo/bin:$(PATH)" rustfmt --edition 2024 --check crates/rustauto-profiler-builtins/src/lib.rs
 
 lint: fmt-check ## Run rustfmt, clippy, ruff, shellcheck, and file hygiene checks
 	PATH="$(HOME)/.cargo/bin:$(PATH)" $(CARGO) clippy --workspace --all-targets -- -D warnings

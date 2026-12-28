@@ -167,9 +167,23 @@ pub fn parse_elf32(bytes: &[u8]) -> Result<(Elf32Header, Vec<Elf32Phdr>), String
         }
         let phoff = hdr.e_phoff as usize;
         let entsz = hdr.e_phentsize as usize;
-        for idx in 0..hdr.e_phnum as usize {
-            let base = phoff + idx * entsz;
-            if base + 32 > bytes.len() {
+        let phnum = hdr.e_phnum as usize;
+        let ph_table_end = phnum
+            .checked_mul(entsz)
+            .and_then(|sz| phoff.checked_add(sz))
+            .ok_or_else(|| "program header table offset overflow".to_string())?;
+        if ph_table_end > bytes.len() {
+            return Err("program header table out of bounds".to_string());
+        }
+        for idx in 0..phnum {
+            let base = idx
+                .checked_mul(entsz)
+                .and_then(|rel| phoff.checked_add(rel))
+                .ok_or_else(|| format!("program header {idx} offset overflow"))?;
+            let end = base
+                .checked_add(32)
+                .ok_or_else(|| format!("program header {idx} out of bounds"))?;
+            if end > bytes.len() {
                 return Err(format!("program header {idx} out of bounds"));
             }
             phdrs.push(Elf32Phdr {
@@ -728,5 +742,30 @@ mod tests {
         assert_eq!(syms[3].name, "__stack_top");
         assert_eq!(syms[3].st_value, 0x7002_0000);
         assert_eq!(syms[3].st_shndx, SHN_ABS);
+    }
+
+    #[test]
+    fn parse_elf32_rejects_program_header_offset_overflow() {
+        let make_header = |phoff: u32, phentsize: u16, phnum: u16| {
+            let mut buf = vec![0u8; 52];
+            buf[0..4].copy_from_slice(&ELF_MAGIC);
+            buf[4] = ELFCLASS32;
+            buf[5] = ELFDATA2LSB;
+            buf[6] = EV_CURRENT;
+            buf[16..18].copy_from_slice(&ET_EXEC.to_le_bytes());
+            buf[18..20].copy_from_slice(&EM_TRICORE.to_le_bytes());
+            buf[20..24].copy_from_slice(&1u32.to_le_bytes());
+            buf[28..32].copy_from_slice(&phoff.to_le_bytes());
+            buf[40..42].copy_from_slice(&52u16.to_le_bytes());
+            buf[42..44].copy_from_slice(&phentsize.to_le_bytes());
+            buf[44..46].copy_from_slice(&phnum.to_le_bytes());
+            buf
+        };
+
+        let wrap_phoff = make_header(u32::MAX, 32, 2);
+        assert!(parse_elf32(&wrap_phoff).is_err());
+
+        let mul_overflow = make_header(52, 0xFFFF, 0xFFFF);
+        assert!(parse_elf32(&mul_overflow).is_err());
     }
 }

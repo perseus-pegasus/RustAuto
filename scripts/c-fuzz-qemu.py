@@ -250,6 +250,7 @@ def run_one(
     host_drv: str,
     tgt_drv: str,
     fail_dir: str | None,
+    host_cc: str = "cc",
 ) -> tuple[int, int, str]:
     src_path = os.path.join(td, f"fuzz_{idx:04d}.c")
     code = gen_program(seed)
@@ -268,7 +269,7 @@ def run_one(
         # 1. Host reference (full 32-bit CRC printed in hex)
         host_bin = os.path.join(td, f"fuzz_{idx:04d}.host")
         subprocess.check_call(
-            ["cc", "-std=c11", "-O2", "-Wall", "-Werror", "-Wno-unused-function", src_path, host_drv, "-o", host_bin],
+            [host_cc, "-std=c11", "-O2", "-Wall", "-Werror", "-Wno-unused-function", src_path, host_drv, "-o", host_bin],
             stderr=subprocess.PIPE,
         )
         expected = int(subprocess.check_output([host_bin], text=True).strip(), 16)
@@ -338,13 +339,14 @@ def main(argv: list[str] | None = None) -> int:
     clang_bin = os.environ.get("CLANG", CLANG)
     lld_bin = os.environ.get("LLD", LLD)
     llvm_mc_bin = os.environ.get("LLVM_MC", LLVM_MC)
+    host_cc = os.environ.get("HOST_CC", "cc")
     cli_util.require_tools(
         [
             cli_util.ToolSpec("clang", clang_bin, "Run 'make install-toolchain' first."),
             cli_util.ToolSpec("lld", lld_bin, "Run 'make install-toolchain' or 'make build-llvm' first."),
             cli_util.ToolSpec("llvm-mc", llvm_mc_bin, "Run 'make build-llvm' first."),
             cli_util.ToolSpec("qemu-system-tricore", "qemu-system-tricore", "Install qemu-system-misc."),
-            cli_util.ToolSpec("cc", "cc", "Install a host C compiler."),
+            cli_util.ToolSpec("cc", host_cc, "Install a host C compiler or set HOST_CC."),
         ],
         root=Path(ROOT),
     )
@@ -423,6 +425,7 @@ def main(argv: list[str] | None = None) -> int:
                     host_drv,
                     tc_drv,
                     args.keep_fail_dir,
+                    host_cc,
                 )
                 for i in range(args.count)
             ]

@@ -28,14 +28,15 @@ Verifies an installed RustAuto toolchain prefix with zero source-tree dependenci
 ### Usage
 
 ```bash
-rustauto-self-test [--prefix <dir>] [--manifest <path>] [--rustup-toolchain <name>] [--skip-compile-check] [--json]
+rustauto-self-test [--toolchain-dir <dir> | --prefix <dir>] [--manifest <path>] [--rustup-toolchain <name>] [--skip-compile-check] [--json]
 ```
 
 ### Flags
 
 | Flag | Description |
 | :--- | :--- |
-| `--prefix <dir>` | Toolchain prefix to verify (default: parent of `bin/` or `$RUSTAUTO_TOOLCHAIN_DIR`) |
+| `--toolchain-dir <dir>` | Toolchain prefix to verify (alias: `--prefix`; default: env/exe/home/repo discovery) |
+| `--prefix <dir>` | Alias for `--toolchain-dir` |
 | `--manifest <path>` | Override `MANIFEST.sha256` path to verify |
 | `--rustup-toolchain <name>` | Require a specific `rustup` toolchain link pointing to `<prefix>` |
 | `--skip-compile-check` | Skip host compile-link smoke checks (marks compile-link as skipped) |
@@ -54,6 +55,7 @@ rustauto-self-test [--prefix <dir>] [--manifest <path>] [--rustup-toolchain <nam
 | Code | Meaning |
 | :---: | :--- |
 | `0` | All checks passed (warnings may still be emitted) |
+| `1` | Toolchain prefix could not be discovered |
 | `2` | Invalid command-line arguments |
 | `10` | Missing or non-executable required toolchain binary |
 | `11` | Missing target sysroot `.rlib` library or `rust-src` file |
@@ -92,7 +94,7 @@ cargo-rustauto-new <PATH> [OPTIONS]
 | `<PATH>` | Destination directory for the new project (required) |
 | `-t`, `--target <TRIPLE>` | Target triple (default: `tricore-tc162-unknown-none-eabi`, or `tricore-tc162-unknown-rustauto-eabi` for `--template std`) |
 | `--template <KIND>` | Starter template: `nostd` (default), `std`, `c-ffi`, or `cmake-cpp` |
-| `--board <MODE>` | Target board profile: `qemu` (default), `silicon`, or `ram-hil` |
+| `--board <MODE>` | Target board profile: `qemu`, `silicon`, or `ram-hil` (default: `qemu` for TriCore, `silicon` for RH850) |
 | `--cpu <CPU>` | Override CPU derivative (validated against target catalog) |
 | `--name <NAME>` | Override Cargo package / project name (default: `<PATH>` basename) |
 | `--prefix <DIR>` | RustAuto toolchain prefix containing `share/rustauto/` |
@@ -218,7 +220,8 @@ cargo-rustauto-cov [OPTIONS]
 | `--features <list>` | Comma-separated Cargo features |
 | `--no-default-features` | Disable default Cargo features |
 | `--release` | Build in release profile (keeps `-C opt-level=0` for MC/DC) |
-| `--toolchain-dir <dir>` | Path to staged RustAuto toolchain (default: auto-detect) |
+| `--toolchain-dir <dir>` | Path to staged RustAuto toolchain (alias: `--prefix`; default: auto-detect) |
+| `--prefix <dir>` | Alias for `--toolchain-dir` |
 
 **Execution & Input Options**
 

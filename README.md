@@ -98,7 +98,7 @@ Each multilib directory ships ISA-specific `libclang_rt.builtins.a` (76 upstream
 | Check | Status | Coverage |
 | :--- | :---: | :--- |
 | TableGen & Host Workspace | **PASS** | `TriCore.td` / `RH850.td` verification + **322** workspace unit/integration tests (+ 2 doctests) across all 10 workspace crates (`rustauto-targets`, `rustauto-elf`, `rustauto-abi-harness`, `rustauto-qemu-runner`, `rustauto-stack-analyzer`, `rustauto-profile`, `rustauto-bmhd`, `cargo-rustauto-cov`, `cargo-rustauto-new`, `rustauto-cc`; zero external crate deps) |
-| `llvm-lit` Regression Suite | **62/62 PASS** | Target ABI, interrupt attributes, iLLD ISA encodings (+11 16-bit ops), large-frame BOL subwords/diagnostics, RH850 `LOOP32`/`isr-large-frame`/`dynamic-alloca-align`, loop density (`density-v2.ll`), aligned `R_TRICORE_16SM=5`, and `multilib.yaml` selection |
+| `llvm-lit` Regression Suite | **63/63 PASS** | Target ABI, interrupt attributes, iLLD ISA encodings (+11 16-bit ops), large-frame BOL subwords/diagnostics, `i64` stack arguments, RH850 `LOOP32`/`isr-large-frame`/`dynamic-alloca-align`, loop density (`density-v2.ll`), aligned `R_TRICORE_16SM=5`, and `multilib.yaml` selection |
 | Static Stack & Call-Graph | **PASS** | `make test-stack-analyzer` v2 (disasm fallback, ISR preemption-priority nesting + CSA, JSON `--config`/`--isr`/`stack_overrides`; TriCore `152 B`/`6` CSA, RH850 `160 B`, strict/negative checks) |
 | C/C++17 Differential Torture | **84/84 PASS** | 28 C11/C++17 tests × (`-O0`, `-O2`, `-Oz`) live on QEMU `tc37x` + `tc49x`/`fxu` ELF+DWARF |
 | Randomized C11 Fuzzer | **100/100 PASS** | Deterministic UB-free C11 (`-O2` & `-Oz`) bit-exact on QEMU `tc37x` + RH850 ELF |

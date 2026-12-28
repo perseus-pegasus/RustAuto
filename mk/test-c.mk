@@ -40,11 +40,12 @@ test-c-ffi: build-sysroot $(STAGE1_RUST_LLD) build/bsp/tricore_start_qemu.o buil
 	@echo "C <-> Rust FFI tests passed (TriCore QEMU + RH850 ELF/DWARF)."
 
 test-c-diff: build-c-runtime ## Run C differential tests on QEMU
-	python3 scripts/c-differential-qemu.py
+	HOST_CC="$(HOST_CC)" HOST_CXX="$(HOST_CXX)" python3 scripts/c-differential-qemu.py
 
 test-standalone-c: install-toolchain ## Verify standalone C11/C++17 apps and exceptions
 	TOOLCHAIN_BIN="$(TOOLCHAIN_BIN)" LLVM_OBJDUMP="$(LLVM_OBJDUMP)" LLVM_NM="$(LLVM_NM)" \
-		LLVM_DWARFDUMP="$(LLVM_DWARFDUMP)" python3 scripts/test-standalone-c.py
+		LLVM_DWARFDUMP="$(LLVM_DWARFDUMP)" HOST_CC="$(HOST_CC)" HOST_CXX="$(HOST_CXX)" \
+		python3 scripts/test-standalone-c.py
 
 test-startup-parity: build-c-runtime ## Verify TriCore & RH850 startup/linker parity and --defsym/weak overrides
 	LLVM_MC="$(LLVM_MC)" LLD="$(LLD)" LLVM_OBJDUMP="$(LLVM_OBJDUMP)" \
@@ -384,12 +385,24 @@ test-cmake-validation: ## Verify CMake toolchain validation and stack-check hard
 		-DRUSTAUTO_CLANG_TIDY_JOBS=1 >/dev/null; \
 	RUSTAUTO_TIDY_LOG="$$root/tidy-multi-cache.log" cmake --build "$$root/tidy-multi-cache" --target probe_tidy_app_clang_tidy >/dev/null; \
 	test "$$(wc -l < "$$root/tidy-multi-cache.log")" -eq 1; \
+	mkdir -p "$$root/space dir"; \
+	printf 'cmake_minimum_required(VERSION 3.20)\nproject(space_probe C)\nadd_library(space_lib STATIC a.c)\n' > "$$root/space dir/CMakeLists.txt"; \
+	printf 'int space_fn(int x) { return x + 1; }\n' > "$$root/space dir/a.c"; \
+	tc_dir="$$(cd "$(TOOLCHAIN_BIN)/.." && pwd)"; \
+	if [ -x "$$tc_dir/bin/clang" ]; then \
+		cmake -S "$$root/space dir" -B "$$root/space-build" \
+			-DCMAKE_TOOLCHAIN_FILE="$(CURDIR)/cmake/tricore-rustauto.cmake" \
+			-DRUSTAUTO_TOOLCHAIN_DIR="$$tc_dir" \
+			-DRUSTAUTO_CPU=tc37x >/dev/null; \
+		cmake --build "$$root/space-build" >/dev/null; \
+		test -f "$$root/space-build/libspace_lib.a"; \
+	fi; \
 	echo "[cmake-validation] All CMake toolchain, staticlib, stack-check, and clang-tidy validation tests passed."
 
 test-cmake-example: install-toolchain test-cmake-validation ## Verify CMake cross-compilation example
 	@mkdir -p build/cmake-demo
-	cc -O2 -Wall -Werror -c examples/cmake-cpp-demo/src/dsp_c.c -o build/cmake-demo/host_dsp_c.o
-	c++ -std=c++17 -O2 -Wall -Werror build/cmake-demo/host_dsp_c.o examples/cmake-cpp-demo/src/main.cpp -lm -o build/cmake-demo/host_demo
+	$(HOST_CC) -O2 -Wall -Werror -c examples/cmake-cpp-demo/src/dsp_c.c -o build/cmake-demo/host_dsp_c.o
+	$(HOST_CXX) -std=c++17 -O2 -Wall -Werror build/cmake-demo/host_dsp_c.o examples/cmake-cpp-demo/src/main.cpp -lm -o build/cmake-demo/host_demo
 	@set -e; \
 	for spec in \
 		"tricore-rustauto.cmake:tc37x:eabi:0x100000" \
@@ -412,8 +425,8 @@ test-cmake-example: install-toolchain test-cmake-validation ## Verify CMake cros
 
 test-lto: test-link install-toolchain build/bsp/tricore_start_qemu.o build/bsp/rh850_start.o ## Verify Full LTO, ThinLTO, and cross-lang ThinLTO
 	@mkdir -p build/clang-lto
-	cc -O2 -Wall -Werror tests/clang/lto/lto_c_lib.c tests/clang/lto/lto_c_main.c -o build/clang-lto/host_c
-	c++ -std=c++17 -O2 -Wall -Werror tests/clang/lto/lto_cpp_lib.cpp tests/clang/lto/lto_cpp_main.cpp -o build/clang-lto/host_cpp
+	$(HOST_CC) -O2 -Wall -Werror tests/clang/lto/lto_c_lib.c tests/clang/lto/lto_c_main.c -o build/clang-lto/host_c
+	$(HOST_CXX) -std=c++17 -O2 -Wall -Werror tests/clang/lto/lto_cpp_lib.cpp tests/clang/lto/lto_cpp_main.cpp -o build/clang-lto/host_cpp
 	@set -e; \
 	for mode in "-flto" "-flto=thin"; do \
 		tag=$$(echo "$$mode" | tr -d -- '-='); \
@@ -434,7 +447,7 @@ test-lto: test-link install-toolchain build/bsp/tricore_start_qemu.o build/bsp/r
 	readelf -h build/clang-lto/ffi_tc37_thinlto.elf | grep -q "0x100000" && readelf -h build/clang-lto/ffi_rh850_thinlto.elf | grep -q "0x301501"
 	$(LLVM_DWARFDUMP) --verify build/clang-lto/ffi_tc37_thinlto.elf && $(LLVM_DWARFDUMP) --verify build/clang-lto/ffi_rh850_thinlto.elf
 	@printf '#include <stdio.h>\n#include <stdint.h>\nint main(void){ uint32_t h=((uint32_t)(9*19+14*7))^0x55AAu; for(uint32_t i=0;i<4u;++i) h=(h<<3)^(h>>2)^(i+11u); printf("%%u\\n",(h%%120u)+9u); return 0; }\n' > build/clang-lto/ffi_host.c
-	cc -O2 build/clang-lto/ffi_host.c -o build/clang-lto/ffi_host
+	$(HOST_CC) -O2 build/clang-lto/ffi_host.c -o build/clang-lto/ffi_host
 	python3 scripts/run-qemu-check.py \
 		"build/clang-lto/c_tc37_flto.elf=@exit:build/clang-lto/host_c:C11 Full LTO" \
 		"build/clang-lto/c_tc37_fltothin.elf=@exit:build/clang-lto/host_c:C11 ThinLTO" \
@@ -444,7 +457,7 @@ test-lto: test-link install-toolchain build/bsp/tricore_start_qemu.o build/bsp/r
 	@echo "LTO verification (Full LTO, ThinLTO, cross-language Rust+C ThinLTO) passed."
 
 test-c-fuzz: install-toolchain ## Run C differential fuzzing on QEMU
-	python3 scripts/c-fuzz-qemu.py --count $(or $(FUZZ_COUNT),100) --seed $(or $(FUZZ_SEED),20261223)
+	HOST_CC="$(HOST_CC)" python3 scripts/c-fuzz-qemu.py --count $(or $(FUZZ_COUNT),100) --seed $(or $(FUZZ_SEED),20261223)
 
 test-installed-c-ffi: install-toolchain build/bsp/tricore_start_qemu.o build/bsp/rh850_start.o ## Verify C/C++17 & FFI with installed toolchain
 	@mkdir -p build/clang-installed

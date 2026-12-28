@@ -2438,6 +2438,69 @@ impl AuditSidecarCache {
             let _ = fs::remove_file(&tmp_path);
         }
     }
+
+    fn merge_from(&mut self, other: Self) {
+        for (canonical_path, entry) in other.entries {
+            self.entries
+                .entry(canonical_path)
+                .and_modify(|existing| {
+                    if existing.fingerprint == entry.fingerprint {
+                        for (k, v) in &entry.versions {
+                            existing
+                                .versions
+                                .entry(k.clone())
+                                .or_insert_with(|| v.clone());
+                        }
+                    }
+                })
+                .or_insert(entry);
+        }
+    }
+}
+
+struct AuditFileLock {
+    path: PathBuf,
+}
+
+impl AuditFileLock {
+    fn acquire(target_path: &Path) -> Option<Self> {
+        let mut lock_os = target_path.as_os_str().to_os_string();
+        lock_os.push(".lock");
+        let lock_path = PathBuf::from(lock_os);
+        let stale_after = std::time::Duration::from_secs(30);
+        let max_attempts = 200u32;
+
+        for attempt in 0..max_attempts {
+            match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&lock_path)
+            {
+                Ok(_) => return Some(Self { path: lock_path }),
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                    if let Ok(meta) = fs::metadata(&lock_path)
+                        && let Ok(modified) = meta.modified()
+                        && let Ok(age) = std::time::SystemTime::now().duration_since(modified)
+                        && age > stale_after
+                    {
+                        let _ = fs::remove_file(&lock_path);
+                        continue;
+                    }
+                    if attempt + 1 < max_attempts {
+                        std::thread::sleep(std::time::Duration::from_millis(5));
+                    }
+                }
+                Err(_) => return None,
+            }
+        }
+        None
+    }
+}
+
+impl Drop for AuditFileLock {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.path);
+    }
 }
 
 fn resolve_audit_metadata(compiler: &str, cache_path: Option<&Path>) -> (String, String, String) {
@@ -2536,6 +2599,9 @@ fn resolve_audit_metadata(compiler: &str, cache_path: Option<&Path>) -> (String,
     };
 
     if dirty {
+        let _cache_lock = AuditFileLock::acquire(cache_path);
+        let latest = AuditSidecarCache::load(cache_path);
+        cache.merge_from(latest);
         cache.save_best_effort(cache_path);
     }
 
@@ -2685,6 +2751,7 @@ pub fn write_audit_manifest_with_cache(
     )
     .to_json_pretty();
 
+    let _manifest_lock = AuditFileLock::acquire(path);
     if let Ok(existing) = fs::read(path)
         && existing == json_text.as_bytes()
     {
@@ -4623,5 +4690,49 @@ mod tests {
             cpu_err.iter().any(|e| e.contains("invalid_cpu")),
             "cpu_err={cpu_err:?}"
         );
+    }
+
+    #[test]
+    fn write_audit_manifest_with_cache_handles_concurrent_writers() {
+        let td = TestTempDir::new("audit-concurrent");
+        let manifest_path = td.path.join("audit.json");
+        let cache_path = audit_cache_path(&manifest_path);
+        let lock_path = td.path.join("audit.json.lock");
+        let cache_lock_path = td.path.join("audit.json.cache.json.lock");
+        let fake_cc = td.write_str("fake-cc.sh", "#!/bin/sh\necho fake-cc 1.0\n");
+
+        let handles: Vec<_> = (0..6)
+            .map(|i| {
+                let mpath = manifest_path.clone();
+                let cc = fake_cc.to_string_lossy().into_owned();
+                std::thread::spawn(move || {
+                    let report = ValidationReport {
+                        outcome: ValidationOutcome::Passed,
+                        compiler_kind: CompilerKind::ClangC,
+                        target: Some("tricore-tc162-unknown-none-eabi".to_string()),
+                        safety_profile: SafetyProfile::Release,
+                        effective_profile: "release",
+                        validated_flags: vec![format!("-DWORKER={i}")],
+                        active_opt_outs: Vec::new(),
+                        warnings: Vec::new(),
+                        errors: Vec::new(),
+                    };
+                    write_audit_manifest_with_cache(&mpath, &cc, &report, true)
+                })
+            })
+            .collect();
+
+        for h in handles {
+            h.join().expect("thread join").expect("manifest write");
+        }
+
+        let manifest_text = fs::read_to_string(&manifest_path).expect("read manifest");
+        let parsed = parse_json(&manifest_text).expect("valid manifest json");
+        assert!(parsed.as_object().is_some());
+        let cache_text = fs::read_to_string(&cache_path).expect("read cache");
+        let parsed_cache = parse_json(&cache_text).expect("valid cache json");
+        assert!(parsed_cache.as_object().is_some());
+        assert!(!lock_path.exists());
+        assert!(!cache_lock_path.exists());
     }
 }

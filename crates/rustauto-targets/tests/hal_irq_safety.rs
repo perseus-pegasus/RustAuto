@@ -902,6 +902,7 @@ fn main() {{
     assert_eq!(ei.last().copied(), Some("eiret"));
     let jarl_ei = pos(&ei, "jarl {{handler}}, r31");
     if has_fpu {{
+        assert!(pos(&ei, "shr 16, r1") < pos(&ei, "stsr 6, r1, 0"));
         assert!(pos(&ei, "stsr 6, r1, 0") < jarl_ei);
         assert!(pos(&ei, "ldsr r1, 6, 0") > jarl_ei);
     }} else {{
@@ -914,6 +915,7 @@ fn main() {{
     assert_eq!(fe.last().copied(), Some("feret"));
     let jarl_fe = pos(&fe, "jarl {{handler}}, r31");
     if has_fpu {{
+        assert!(pos(&fe, "shr 16, r1") < pos(&fe, "stsr 6, r1, 0"));
         assert!(pos(&fe, "stsr 6, r1, 0") < jarl_fe);
         assert!(pos(&fe, "ldsr r1, 6, 0") > jarl_fe);
     }} else {{
@@ -927,9 +929,11 @@ fn main() {{
     let eiret_idx = pos(&banked, "eiret");
     assert!(resbank_idx < eiret_idx);
     if has_fpu {{
+        let cu0_shift = pos(&banked, "shr 16, r1");
         let save_fpsr = pos(&banked, "stsr 6, r1, 0");
         let jarl_b = pos(&banked, "jarl {{handler}}, r31");
         let restore_fpsr = pos(&banked, "ldsr r1, 6, 0");
+        assert!(cu0_shift < save_fpsr);
         assert!(save_fpsr < jarl_b);
         assert!(jarl_b < restore_fpsr);
         assert!(restore_fpsr < resbank_idx);
@@ -952,6 +956,7 @@ fn main() {{
     assert!(ei_idx < jarl_n && jarl_n < di_idx);
     assert!(di_idx < restore_eipsw && restore_eipsw < restore_eipc && restore_eipc < eiret_n);
     if has_fpu {{
+        assert!(pos(&nested, "shr 16, r1") < pos(&nested, "stsr 6, r1, 0"));
         assert!(pos(&nested, "stsr 6, r1, 0") < ei_idx);
         assert!(pos(&nested, "ldsr r1, 6, 0") > di_idx);
     }} else {{
@@ -961,9 +966,16 @@ fn main() {{
 
     // 5. rh850_ei_fxu_isr!
     let fxu = capture(isr_fxu);
-    let psw_read = pos(&fxu, "stsr 5, r1, 0");
     let cu1_shift = pos(&fxu, "shr 17, r1");
-    let cu1_mask = pos(&fxu, "andi 1, r1, r1");
+    let psw_read = fxu[..cu1_shift]
+        .iter()
+        .rposition(|s| *s == "stsr 5, r1, 0")
+        .expect("missing PSW read before CU1 shift");
+    let cu1_mask = fxu[cu1_shift..]
+        .iter()
+        .position(|s| *s == "andi 1, r1, r1")
+        .map(|i| cu1_shift + i)
+        .expect("missing CU1 mask after CU1 shift");
     let save_fxsr = pos(&fxu, "stsr 6, r2, 10");
     let jarl_f = pos(&fxu, "jarl {{handler}}, r31");
     let restore_fxsr = pos(&fxu, "ldsr r2, 6, 10");
@@ -977,6 +989,7 @@ fn main() {{
     assert!(fxu.contains(&"ldv.w 1, 0[r3], wr0"));
     assert!(fxu.contains(&"ldv.w 8, 508[r3], wr31"));
     if has_fpu {{
+        assert!(pos(&fxu, "shr 16, r1") < pos(&fxu, "stsr 6, r1, 0"));
         assert!(pos(&fxu, "stsr 6, r1, 0") < psw_read);
         assert!(pos(&fxu, "ldsr r1, 6, 0") > restore_fxsr);
     }} else {{

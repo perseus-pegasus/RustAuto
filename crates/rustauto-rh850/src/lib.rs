@@ -1069,8 +1069,9 @@ pub fn satsub(a: i32, b: i32) -> i32 {
 ///
 /// When compiled with `target_feature = "fpu"` (enabled by default on RH850G3M
 /// and RH850G4MH targets), the trampoline also saves and restores `FPSR`
-/// (`SR6, 0`) across `$handler` so floating-point comparisons (`cmpf.*`/`trfsr`)
-/// and rounding/status flags in preempted tasks are preserved.
+/// (`SR6, 0`) across `$handler`, guarded by `PSW.CU0` (bit 16), so
+/// floating-point comparisons (`cmpf.*`/`trfsr`) and rounding/status flags in
+/// preempted tasks are preserved without trapping when FPU is disabled.
 ///
 /// # Deprecation
 /// Prefer a native `pub unsafe extern "rh850-interrupt-ei" fn ...()` function
@@ -1086,9 +1087,11 @@ pub fn satsub(a: i32, b: i32) -> i32 {
 ///   behavior.
 /// - **Stack & vector setup**: The active stack pointer (`r3`) must have
 ///   sufficient space for the saved caller-saved registers (72 bytes, plus
-///   4 bytes for `FPSR` when `target_feature = "fpu"` is enabled) and
+///   8 bytes for `PSW.CU0`/`FPSR` when `target_feature = "fpu"` is enabled) and
 ///   `$handler`'s frame, and `EBASE`/`INTBP` must be configured before enabling
 ///   EI interrupts.
+/// - **`PSW.CU0` contract**: `$handler` must not clear `PSW.CU0` if it was set
+///   on interrupt entry.
 /// - **Entry contract**: The generated symbol must only be entered via EI-level
 ///   hardware interrupt/exception vectoring, never called as an ordinary function.
 #[deprecated(
@@ -1106,11 +1109,23 @@ macro_rules! rh850_ei_isr {
                 "pushsp r1-r2",
                 "pushsp r6-r19",
                 "pushsp r30-r31",
+                "addi -8, r3, r3",
+                "stsr 5, r1, 0",
+                "shr 16, r1",
+                "andi 1, r1, r1",
+                "st.w r1, 4[r3]",
+                "bz 8f",
                 "stsr 6, r1, 0",
-                "pushsp r1-r1",
+                "st.w r1, 0[r3]",
+                "8:",
                 "jarl {handler}, r31",
-                "popsp r1-r1",
+                "ld.w 4[r3], r1",
+                "cmp r0, r1",
+                "bz 9f",
+                "ld.w 0[r3], r1",
                 "ldsr r1, 6, 0",
+                "9:",
+                "addi 8, r3, r3",
                 "popsp r30-r31",
                 "popsp r6-r19",
                 "popsp r1-r2",
@@ -1140,7 +1155,9 @@ macro_rules! rh850_ei_isr {
 /// Generates an FE-level hardware exception/NMI trampoline (`feret`) around an `extern "C" fn()`.
 ///
 /// When compiled with `target_feature = "fpu"`, the trampoline also saves and
-/// restores `FPSR` (`SR6, 0`) across `$handler`.
+/// restores `FPSR` (`SR6, 0`) across `$handler`, guarded by `PSW.CU0` (bit 16)
+/// so it never triggers a coprocessor unusable (`UCPOP`) exception when FPU is
+/// disabled.
 ///
 /// # Deprecation
 /// Prefer a native `pub unsafe extern "rh850-interrupt-fe" fn ...()` function
@@ -1156,9 +1173,11 @@ macro_rules! rh850_ei_isr {
 ///   undefined behavior.
 /// - **Stack & vector setup**: The active stack pointer (`r3`) must have
 ///   sufficient space for the saved caller-saved registers (72 bytes, plus
-///   4 bytes for `FPSR` when `target_feature = "fpu"` is enabled) and
+///   8 bytes for `PSW.CU0`/`FPSR` when `target_feature = "fpu"` is enabled) and
 ///   `$handler`'s frame, and `EBASE` must be configured for FE-level
 ///   exceptions/NMIs.
+/// - **`PSW.CU0` contract**: `$handler` must not clear `PSW.CU0` if it was set
+///   on interrupt entry.
 /// - **Entry contract**: The generated symbol must only be entered via FE-level
 ///   hardware exception/NMI vectoring, never called as an ordinary function.
 #[deprecated(
@@ -1176,11 +1195,23 @@ macro_rules! rh850_fe_isr {
                 "pushsp r1-r2",
                 "pushsp r6-r19",
                 "pushsp r30-r31",
+                "addi -8, r3, r3",
+                "stsr 5, r1, 0",
+                "shr 16, r1",
+                "andi 1, r1, r1",
+                "st.w r1, 4[r3]",
+                "bz 8f",
                 "stsr 6, r1, 0",
-                "pushsp r1-r1",
+                "st.w r1, 0[r3]",
+                "8:",
                 "jarl {handler}, r31",
-                "popsp r1-r1",
+                "ld.w 4[r3], r1",
+                "cmp r0, r1",
+                "bz 9f",
+                "ld.w 0[r3], r1",
                 "ldsr r1, 6, 0",
+                "9:",
+                "addi 8, r3, r3",
                 "popsp r30-r31",
                 "popsp r6-r19",
                 "popsp r1-r2",
@@ -1210,8 +1241,8 @@ macro_rules! rh850_fe_isr {
 /// Generates a hardware-register-banked EI interrupt trampoline (`resbank` + `eiret`).
 ///
 /// When compiled with `target_feature = "fpu"`, the trampoline saves `FPSR`
-/// (`SR6, 0`) before calling `$handler` and restores `FPSR` strictly before
-/// executing `resbank` and `eiret`.
+/// (`SR6, 0`) guarded by `PSW.CU0` (bit 16) before calling `$handler` and
+/// restores `FPSR` strictly before executing `resbank` and `eiret`.
 ///
 /// # Deprecation
 /// Prefer a native `pub unsafe extern "rh850-interrupt-ei-bank" fn ...()`
@@ -1231,8 +1262,10 @@ macro_rules! rh850_fe_isr {
 ///   free bank depth; otherwise hardware will not save caller-saved registers on
 ///   entry and `resbank` will corrupt CPU state or fault.
 /// - **Stack setup**: When `target_feature = "fpu"` is enabled, `r3` must have
-///   at least 4 bytes available for saving `FPSR` in addition to `$handler`'s
-///   frame.
+///   at least 8 bytes available for saving `PSW.CU0`/`FPSR` in addition to
+///   `$handler`'s frame.
+/// - **`PSW.CU0` contract**: `$handler` must not clear `PSW.CU0` if it was set
+///   on interrupt entry.
 /// - **Entry contract**: The generated symbol must only be entered via a
 ///   hardware-banked EI interrupt vector, never called as an ordinary function.
 #[deprecated(
@@ -1247,11 +1280,23 @@ macro_rules! rh850_banked_isr {
         #[unsafe(no_mangle)]
         $vis unsafe extern "C" fn $isr() {
             core::arch::naked_asm!(
+                "addi -8, r3, r3",
+                "stsr 5, r1, 0",
+                "shr 16, r1",
+                "andi 1, r1, r1",
+                "st.w r1, 4[r3]",
+                "bz 8f",
                 "stsr 6, r1, 0",
-                "pushsp r1-r1",
+                "st.w r1, 0[r3]",
+                "8:",
                 "jarl {handler}, r31",
-                "popsp r1-r1",
+                "ld.w 4[r3], r1",
+                "cmp r0, r1",
+                "bz 9f",
+                "ld.w 0[r3], r1",
                 "ldsr r1, 6, 0",
+                "9:",
+                "addi 8, r3, r3",
                 "resbank",
                 "eiret",
                 handler = sym $handler,
@@ -1274,11 +1319,12 @@ macro_rules! rh850_banked_isr {
 /// Generates a nested EI-level hardware interrupt trampoline (`ei` / `di` + `eiret`)
 /// around an `extern "C" fn()`.
 ///
-/// Saves caller-saved GPRs, `FPSR` (when `target_feature = "fpu"` is enabled),
-/// `EIPC` (`SR0, 0`), and `EIPSW` (`SR1, 0`) before executing `ei` to allow
-/// higher-priority EI interrupts to preempt `$handler`. On return from
-/// `$handler`, disables interrupts with `di`, restores `EIPSW`, `EIPC`, `FPSR`,
-/// and GPRs, and returns via `eiret`.
+/// Saves caller-saved GPRs, `FPSR` (guarded by `PSW.CU0` when
+/// `target_feature = "fpu"` is enabled), `EIPC` (`SR0, 0`), and `EIPSW`
+/// (`SR1, 0`) before executing `ei` to allow higher-priority EI interrupts to
+/// preempt `$handler`. On return from `$handler`, disables interrupts with `di`,
+/// restores `EIPSW`, `EIPC`, `FPSR` (if `PSW.CU0` was set), and GPRs, and
+/// returns via `eiret`.
 ///
 /// # Safety
 /// - **Handler ABI**: `$handler` must have the exact `extern "C" fn()` signature
@@ -1288,9 +1334,11 @@ macro_rules! rh850_banked_isr {
 ///   behavior.
 /// - **Stack & priority setup**: The active stack pointer (`r3`) must have
 ///   sufficient space for nested interrupt frames (80 bytes without FPU or
-///   84 bytes with `target_feature = "fpu"`, plus `$handler`'s frame per active
+///   88 bytes with `target_feature = "fpu"`, plus `$handler`'s frame per active
 ///   nesting level), and the interrupt controller priority masks (`PMR`/`ISPR`)
 ///   must prevent unbounded re-entrancy on the same interrupt source.
+/// - **`PSW.CU0` contract**: `$handler` must not clear `PSW.CU0` if it was set
+///   on interrupt entry.
 /// - **Entry contract**: The generated symbol must only be entered via EI-level
 ///   hardware interrupt/exception vectoring, never called as an ordinary function.
 #[macro_export]
@@ -1305,19 +1353,31 @@ macro_rules! rh850_ei_nested_isr {
                 "pushsp r1-r2",
                 "pushsp r6-r19",
                 "pushsp r30-r31",
+                "addi -8, r3, r3",
+                "stsr 5, r1, 0",
+                "shr 16, r1",
+                "andi 1, r1, r1",
+                "st.w r1, 4[r3]",
+                "bz 8f",
                 "stsr 6, r1, 0",
+                "st.w r1, 0[r3]",
+                "8:",
                 "stsr 0, r6, 0",
                 "stsr 1, r7, 0",
-                "pushsp r1-r1",
                 "pushsp r6-r7",
                 "ei",
                 "jarl {handler}, r31",
                 "di",
                 "popsp r6-r7",
-                "popsp r1-r1",
                 "ldsr r7, 1, 0",
                 "ldsr r6, 0, 0",
+                "ld.w 4[r3], r1",
+                "cmp r0, r1",
+                "bz 9f",
+                "ld.w 0[r3], r1",
                 "ldsr r1, 6, 0",
+                "9:",
+                "addi 8, r3, r3",
                 "popsp r30-r31",
                 "popsp r6-r19",
                 "popsp r1-r2",
@@ -1653,9 +1713,11 @@ macro_rules! __rh850_ei_fxu_isr_impl {
 }
 
 /// Generates an EI-level hardware interrupt trampoline (`eiret`) that preserves
-/// caller-saved GPRs, `FPSR` (when `target_feature = "fpu"` is enabled), and
-/// RH850G4MH FXU context (`FXSR` and `WR0..WR31`) guarded by `PSW.CU1`.
+/// caller-saved GPRs, `FPSR` (guarded by `PSW.CU0` when
+/// `target_feature = "fpu"` is enabled), and RH850G4MH FXU context (`FXSR` and
+/// `WR0..WR31`) guarded by `PSW.CU1`.
 ///
+/// When `PSW.CU0` (bit 16) is clear, the trampoline skips `FPSR` save/restore.
 /// When `PSW.CU1` (bit 17) is clear on interrupt entry, the trampoline skips
 /// all FXU instructions so it never triggers a coprocessor unusable (`UCPOP`)
 /// exception. When `PSW.CU1` is set, it saves and restores `FXSR` (`SR6, 10`)
@@ -1667,15 +1729,15 @@ macro_rules! __rh850_ei_fxu_isr_impl {
 ///   (enforced at compile time).
 /// - **Target feature**: Requires an RH850G4MH/U2B target built with `+simd` so
 ///   the assembler accepts `stv.w`/`ldv.w` FXU instructions.
-/// - **`PSW.CU1` contract**: `$handler` must not clear `PSW.CU1` if it was set
-///   on interrupt entry (otherwise restoring FXU state on exit would raise
-///   `UCPOP`).
+/// - **`PSW.CU0`/`PSW.CU1` contract**: `$handler` must not clear `PSW.CU0` or
+///   `PSW.CU1` if they were set on interrupt entry (otherwise restoring state on
+///   exit would raise `UCPOP`).
 /// - **No unwinding**: `$handler` must never panic/unwind across the naked ISR
 ///   boundary; unwinding out of an interrupt trampoline is immediate undefined
 ///   behavior.
 /// - **Stack & vector setup**: The active stack pointer (`r3`) must have
 ///   sufficient space for the saved context frame (592 bytes without FPU or
-///   596 bytes with `target_feature = "fpu"`, plus `$handler`'s frame), and
+///   600 bytes with `target_feature = "fpu"`, plus `$handler`'s frame), and
 ///   `EBASE`/`INTBP` must be configured before enabling EI interrupts.
 /// - **Entry contract**: The generated symbol must only be entered via EI-level
 ///   hardware interrupt/exception vectoring, never called as an ordinary function.
@@ -1686,8 +1748,26 @@ macro_rules! rh850_ei_fxu_isr {
         #[cfg(target_feature = "fpu")]
         $crate::__rh850_ei_fxu_isr_impl!(
             $vis $isr => $handler,
-            fpsr_save: ["stsr 6, r1, 0", "pushsp r1-r1"],
-            fpsr_restore: ["popsp r1-r1", "ldsr r1, 6, 0"]
+            fpsr_save: [
+                "addi -8, r3, r3",
+                "stsr 5, r1, 0",
+                "shr 16, r1",
+                "andi 1, r1, r1",
+                "st.w r1, 4[r3]",
+                "bz 8f",
+                "stsr 6, r1, 0",
+                "st.w r1, 0[r3]",
+                "8:"
+            ],
+            fpsr_restore: [
+                "ld.w 4[r3], r1",
+                "cmp r0, r1",
+                "bz 9f",
+                "ld.w 0[r3], r1",
+                "ldsr r1, 6, 0",
+                "9:",
+                "addi 8, r3, r3"
+            ]
         );
         #[cfg(not(target_feature = "fpu"))]
         $crate::__rh850_ei_fxu_isr_impl!(

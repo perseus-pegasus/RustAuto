@@ -161,7 +161,7 @@ function(rustauto_init_toolchain)
 
   set(_ra_prefix_map "")
   if(CMAKE_SOURCE_DIR)
-    set(_ra_prefix_map " -ffile-prefix-map=${CMAKE_SOURCE_DIR}=/src")
+    set(_ra_prefix_map " \"-ffile-prefix-map=${CMAKE_SOURCE_DIR}=/src\"")
   endif()
 
   set(CMAKE_C_FLAGS_INIT "-mcpu=${RUSTAUTO_CPU}${_ra_abi_flag} -fstack-size-section${_ra_prefix_map}" PARENT_SCOPE)

@@ -200,6 +200,8 @@ def run_single_test(
     host_driver_cpp: str,
     opts: list[str],
     dwarfdump: str | None = None,
+    host_cc_bin: str = "cc",
+    host_cxx_bin: str = "c++",
 ) -> tuple[str, list[str], int]:
     dwarfdump_bin = dwarfdump or get_dwarfdump()
     name = os.path.basename(src)
@@ -209,7 +211,7 @@ def run_single_test(
         if is_cpp
         else ["-ffreestanding", "-fno-builtin"]
     )
-    host_cc = ["c++", "-std=c++17"] if is_cpp else ["cc"]
+    host_cc = [host_cxx_bin, "-std=c++17"] if is_cpp else [host_cc_bin]
     host_driver = host_driver_cpp if is_cpp else host_driver_c
     host_bin = os.path.join(td, f"{name}.host")
     subprocess.check_call(
@@ -333,6 +335,8 @@ def main(argv: list[str] | None = None) -> int:
     lld_bin = os.environ.get("LLD", LLD)
     llvm_mc_bin = os.environ.get("LLVM_MC", LLVM_MC)
     dwarfdump_bin = get_dwarfdump()
+    host_cc_bin = os.environ.get("HOST_CC", "cc")
+    host_cxx_bin = os.environ.get("HOST_CXX", "c++")
 
     cli_util.require_tools(
         [
@@ -341,8 +345,8 @@ def main(argv: list[str] | None = None) -> int:
             cli_util.ToolSpec("llvm-mc", llvm_mc_bin, "Run 'make build-llvm' (or set LLVM_MC)."),
             cli_util.ToolSpec("llvm-dwarfdump", dwarfdump_bin, "Install LLVM 22 tools or set LLVM_DWARFDUMP."),
             cli_util.ToolSpec("qemu-system-tricore", "qemu-system-tricore", "Install qemu-system-misc."),
-            cli_util.ToolSpec("cc", "cc", "Install a host C compiler."),
-            cli_util.ToolSpec("c++", "c++", "Install a host C++ compiler."),
+            cli_util.ToolSpec("cc", host_cc_bin, "Install a host C compiler or set HOST_CC."),
+            cli_util.ToolSpec("c++", host_cxx_bin, "Install a host C++ compiler or set HOST_CXX."),
         ],
         root=Path(ROOT),
     )
@@ -426,6 +430,8 @@ def main(argv: list[str] | None = None) -> int:
                     host_driver_cpp,
                     opts,
                     dwarfdump_bin,
+                    host_cc_bin,
+                    host_cxx_bin,
                 )
                 for src in tests
             ]

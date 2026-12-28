@@ -17,10 +17,10 @@ OUT = ROOT / "build/clang-standalone"
 SRC = "tests/clang/standalone"
 
 HOST_BUILDS = [
-    (["cc", "-O2", "-Wall", "-Werror", f"{SRC}/standalone_c_app.c", "-lm", "-o", "build/clang-standalone/host_c"]),
-    (["c++", "-std=c++17", "-O2", "-Wall", "-Werror", f"{SRC}/standalone_cpp_app.cpp", "-lm", "-o", "build/clang-standalone/host_cpp"]),
-    (["c++", "-std=c++17", "-O2", "-Wall", "-Werror", f"{SRC}/standalone_cpp_full_app.cpp", "-lm", "-o", "build/clang-standalone/host_cpp_full"]),
-    (["c++", "-std=c++17", "-O2", "-Wall", "-Werror", f"{SRC}/cpp_exceptions_test.cpp", "-o", "build/clang-standalone/host_cpp_exc"]),
+    (["{cc}", "-O2", "-Wall", "-Werror", f"{SRC}/standalone_c_app.c", "-lm", "-o", "build/clang-standalone/host_c"]),
+    (["{cxx}", "-std=c++17", "-O2", "-Wall", "-Werror", f"{SRC}/standalone_cpp_app.cpp", "-lm", "-o", "build/clang-standalone/host_cpp"]),
+    (["{cxx}", "-std=c++17", "-O2", "-Wall", "-Werror", f"{SRC}/standalone_cpp_full_app.cpp", "-lm", "-o", "build/clang-standalone/host_cpp_full"]),
+    (["{cxx}", "-std=c++17", "-O2", "-Wall", "-Werror", f"{SRC}/cpp_exceptions_test.cpp", "-o", "build/clang-standalone/host_cpp_exc"]),
 ]
 
 CROSS_CASES: list[tuple[str, str, list[str], str, str, bool]] = [
@@ -80,7 +80,8 @@ def main(argv: list[str] | None = None) -> int:
             "Environment variables: TOOLCHAIN_BIN (default: build/toolchain/bin), "
             "LLVM_OBJDUMP (default: build/llvm-rustc/bin/llvm-objdump), "
             "LLVM_NM (default: build/llvm-rustc/bin/llvm-nm), "
-            "LLVM_DWARFDUMP (default: llvm-dwarfdump-22 or llvm-dwarfdump)."
+            "LLVM_DWARFDUMP (default: llvm-dwarfdump-22 or llvm-dwarfdump), "
+            "HOST_CC (default: cc), HOST_CXX (default: c++)."
         ),
     )
     parser.parse_args(argv)
@@ -89,6 +90,8 @@ def main(argv: list[str] | None = None) -> int:
     llvm_objdump = os.environ.get("LLVM_OBJDUMP", "build/llvm-rustc/bin/llvm-objdump")
     llvm_nm = os.environ.get("LLVM_NM", "build/llvm-rustc/bin/llvm-nm")
     llvm_dwarfdump = cli_util.resolve_dwarfdump()
+    host_cc = os.environ.get("HOST_CC", "cc")
+    host_cxx = os.environ.get("HOST_CXX", "c++")
 
     cli_util.require_tools(
         [
@@ -97,8 +100,8 @@ def main(argv: list[str] | None = None) -> int:
             cli_util.ToolSpec("llvm-objdump", llvm_objdump, "Run 'make build-llvm' or set LLVM_OBJDUMP."),
             cli_util.ToolSpec("llvm-nm", llvm_nm, "Run 'make build-llvm' or set LLVM_NM."),
             cli_util.ToolSpec("llvm-dwarfdump", llvm_dwarfdump, "Install LLVM 22 tools or set LLVM_DWARFDUMP."),
-            cli_util.ToolSpec("cc", "cc", "Install a host C compiler."),
-            cli_util.ToolSpec("c++", "c++", "Install a host C++ compiler."),
+            cli_util.ToolSpec("cc", host_cc, "Install a host C compiler or set HOST_CC."),
+            cli_util.ToolSpec("c++", host_cxx, "Install a host C++ compiler or set HOST_CXX."),
             cli_util.ToolSpec("readelf", "readelf", "Install binutils (readelf)."),
         ],
         root=ROOT,
@@ -106,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
 
     OUT.mkdir(parents=True, exist_ok=True)
     for cmd in HOST_BUILDS:
-        _run(cmd)
+        _run([tok.format(cc=host_cc, cxx=host_cxx) for tok in cmd])
 
     for name, tool, flags, src, eflags, check_eh in CROSS_CASES:
         elf = f"build/clang-standalone/{name}"
