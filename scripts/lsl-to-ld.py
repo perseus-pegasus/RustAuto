@@ -3915,7 +3915,16 @@ def emit_gnu_ld(
             load_mem = default_rom
 
         addr_part = f" 0x{ov.run_addr:08X}" if ov.run_addr is not None else ""
-        lines.append(f"  OVERLAY{addr_part} :")
+        ov_id = re.sub(r"[^A-Za-z0-9_]", "_", ov.name.lstrip(".")) or "ov"
+        has_lma = bool(load_mem and load_mem != run_mem)
+        if has_lma:
+            lines.append(
+                f"  .__ov_lma_start_{ov_id} : ALIGN({ov.align}) "
+                f"{{ __ov_lma_start_{ov_id} = .; }} > {load_mem}"
+            )
+            lines.append(f"  OVERLAY{addr_part} : AT(__ov_lma_start_{ov_id})")
+        else:
+            lines.append(f"  OVERLAY{addr_part} :")
         lines.append("  {")
         emitted_ov_secs: list[tuple[str, str]] = []
         for grp in ov.groups:
@@ -3926,13 +3935,15 @@ def emit_gnu_ld(
             lines.append(f"    {sec_name}")
             lines.append("    {")
             _emit_select_lines(grp, indent="      ")
-            lines.append(f"      . = ALIGN({grp.align});")
             lines.append("    }")
             emitted_ov_secs.append((sec_name, clean_name))
-        suffix = f" > {run_mem}"
-        if load_mem and load_mem != run_mem:
-            suffix += f" AT > {load_mem}"
-        lines.append(f"  }}{suffix}")
+        lines.append(f"  }} > {run_mem}")
+        if has_lma:
+            last_sec = emitted_ov_secs[-1][0]
+            lines.append(
+                f"  .__ov_lma_end_{ov_id} (LOADADDR({last_sec}) + SIZEOF({last_sec})) : "
+                f"ALIGN({ov.align}) {{ __ov_lma_end_{ov_id} = .; }} > {load_mem}"
+            )
         for sec_name, clean_name in emitted_ov_secs:
             lines.append(f"  PROVIDE(__load_start_{clean_name} = LOADADDR({sec_name}));")
             lines.append(
@@ -3971,6 +3982,9 @@ def emit_gnu_ld(
         elif "inttab" in vlow:
             lines.append(f"    __INTTAB_CPU{idx} = .;")
             lines.append(f"    KEEP(*(.{vt_clean} .inttab_tc{idx} .inttab*))")
+        elif "hvtab" in vlow:
+            lines.append(f"    __HVTAB_CPU{idx} = .;")
+            lines.append(f"    KEEP(*(.{vt_clean} .hvtab_tc{idx} .hvtab*))")
         else:
             lines.append(f"    __VECTAB_{vt_clean} = .;")
             if vt.template and _SELECT_ATOM_RE.fullmatch(vt.template):
@@ -4880,14 +4894,17 @@ section_layout :tc0:linear
     idx_high = ov_ld.index(".high_prio : ALIGN(4)")
     idx_cal_a = ov_ld.index(".cal_a : ALIGN(4)")
     idx_cal_b = ov_ld.index(".cal_b : ALIGN(4)")
-    idx_ov = ov_ld.index("OVERLAY :")
+    idx_ov = ov_ld.index("OVERLAY : AT(__ov_lma_start_cal_overlay)")
     idx_low = ov_ld.index(".low_prio : ALIGN(4)")
     assert idx_high < idx_cal_a < idx_cal_b < idx_ov < idx_low, ov_ld
+    assert ".__ov_lma_start_cal_overlay" in ov_ld, ov_ld
+    assert ".__ov_lma_end_cal_overlay" in ov_ld, ov_ld
     assert "PROVIDE(__load_start_ov_page0 = LOADADDR(.ov_page0));" in ov_ld, ov_ld
     assert "PROVIDE(__load_stop_ov_page0 = LOADADDR(.ov_page0) + SIZEOF(.ov_page0));" in ov_ld, ov_ld
     assert "PROVIDE(__load_start_ov_page1 = LOADADDR(.ov_page1));" in ov_ld, ov_ld
     assert "PROVIDE(__load_stop_ov_page1 = LOADADDR(.ov_page1) + SIZEOF(.ov_page1));" in ov_ld, ov_ld
-    assert "> DSPR0 AT > PFLASH0" in ov_ld, ov_ld
+    assert "} > DSPR0" in ov_ld, ov_ld
+    assert "> PFLASH0" in ov_ld, ov_ld
     assert "LONG(LOADADDR(.ov_page0));" not in ov_ld, ov_ld
 
     # 6. Select attribute filters with --objects ELF32 flag resolution vs warning without --objects

@@ -204,6 +204,8 @@ section_setup :vtc:linear
 {
     copytable (align = 4, dest = linear, table { symbol = "_lc_ub_table_tc0"; space = :tc0:linear; });
     vector_table "traptab_tc0" (vector_size = 32, size = 8, run_addr = 0x80000100);
+    vector_table "hvtab_tc0" (vector_size = 32, size = 8, run_addr = 0x80000300);
+    vector_table "inttab_tc0" (vector_size = 32, size = 256, run_addr = 0x80002000);
     checksum illd_pflash (algorithm = crc32, start = 0x80000000, end = 0x80004000, align = 4);
 }
 section_layout :vtc:linear
@@ -332,6 +334,8 @@ section_layout :tc1:linear
     ])
     run([
         str(LLD), "-flavor", "gnu", "-T", str(mc_ld),
+        "-u", "__load_start_cal_p0", "-u", "__load_stop_cal_p0",
+        "-u", "__load_start_cal_p1", "-u", "__load_stop_cal_p1",
         str(mc_obj), "-o", str(mc_elf),
     ])
     mc_syms = run([str(LLVM_NM), str(mc_elf)]).stdout
