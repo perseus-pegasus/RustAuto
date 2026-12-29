@@ -52,7 +52,6 @@ pub(crate) const MAX_RTT_BUFFER_SIZE: u32 = 64 * 1024;
 const MAX_QMP_EVENT_LINES: usize = 64;
 const MAX_TRACE_LOG_BYTES: u64 = 32 * 1024 * 1024;
 const TRACE_READ_CHUNK_BYTES: usize = 64 * 1024;
-const ENTRY_PC_MARKER: &str = "PC: 80000000";
 
 /// Resolves the QEMU TriCore executable path from `RUSTAUTO_QEMU_BIN` or defaults to
 /// `"qemu-system-tricore"`.
@@ -541,7 +540,7 @@ pub fn run_tricore_elf_for_machine_with_rtt(
     capture_rtt: bool,
     mut stream_to: Option<&mut dyn Write>,
 ) -> Result<QemuTraceResult, String> {
-    validate_for_arch(elf_bytes, Architecture::TriCore)?;
+    let report = validate_for_arch(elf_bytes, Architecture::TriCore)?;
 
     let rtt_addr = if capture_rtt {
         find_symbol_value_elf32(elf_bytes, SEGGER_RTT_SYMBOL).unwrap_or_default()
@@ -623,7 +622,7 @@ pub fn run_tricore_elf_for_machine_with_rtt(
 
     let start = Instant::now();
     let deadline = Duration::from_millis(timeout_ms);
-    let mut tailer = TraceLogTailer::new(stop_pc, MAX_TRACE_LOG_BYTES);
+    let mut tailer = TraceLogTailer::with_entry(report.entry, stop_pc, MAX_TRACE_LOG_BYTES);
 
     while start.elapsed() < deadline {
         if let Ok(Some(status)) = child.try_wait() {
@@ -721,6 +720,7 @@ fn parse_gpr_d00_line(trimmed: &str) -> Option<u32> {
 }
 
 struct TraceStreamParser {
+    entry_marker: String,
     pc_prefix: Option<String>,
     in_target: bool,
     pc_visited_entry: bool,
@@ -729,14 +729,19 @@ struct TraceStreamParser {
 }
 
 impl TraceStreamParser {
-    fn new(target_pc: Option<u32>) -> Self {
+    fn with_entry(entry_pc: u32, target_pc: Option<u32>) -> Self {
         Self {
+            entry_marker: format!("PC: {entry_pc:08x}"),
             pc_prefix: target_pc.map(|pc| format!("PC: {pc:08x}")),
             in_target: false,
             pc_visited_entry: false,
             d2_value: None,
             carry: String::new(),
         }
+    }
+
+    fn new(target_pc: Option<u32>) -> Self {
+        Self::with_entry(TRICORE_TESTBOARD_ENTRY, target_pc)
     }
 
     fn feed(&mut self, chunk: &str) {
@@ -770,7 +775,7 @@ impl TraceStreamParser {
     }
 
     fn process_line(&mut self, line: &str) {
-        if !self.pc_visited_entry && line.contains(ENTRY_PC_MARKER) {
+        if !self.pc_visited_entry && line.contains(self.entry_marker.as_str()) {
             self.pc_visited_entry = true;
         }
         let trimmed = line.trim();
@@ -794,7 +799,7 @@ impl TraceStreamParser {
     }
 
     fn pc_visited_entry(&self) -> bool {
-        self.pc_visited_entry || self.carry.contains(ENTRY_PC_MARKER)
+        self.pc_visited_entry || self.carry.contains(self.entry_marker.as_str())
     }
 
     fn d2_value(&self) -> Option<u32> {
@@ -813,7 +818,7 @@ struct TraceLogTailer {
 }
 
 impl TraceLogTailer {
-    fn new(stop_pc: Option<u32>, max_bytes: u64) -> Self {
+    fn with_entry(entry_pc: u32, stop_pc: Option<u32>, max_bytes: u64) -> Self {
         Self {
             stop_on_match: stop_pc.is_some(),
             max_bytes,
@@ -821,8 +826,13 @@ impl TraceLogTailer {
             file: None,
             buf: vec![0u8; TRACE_READ_CHUNK_BYTES],
             raw_log: String::new(),
-            parser: TraceStreamParser::new(stop_pc),
+            parser: TraceStreamParser::with_entry(entry_pc, stop_pc),
         }
+    }
+
+    #[cfg(test)]
+    fn new(stop_pc: Option<u32>, max_bytes: u64) -> Self {
+        Self::with_entry(TRICORE_TESTBOARD_ENTRY, stop_pc, max_bytes)
     }
 
     fn drain(&mut self, log_path: &Path) {
@@ -1388,7 +1398,13 @@ GPR D00: d0006ff4 00000000 000000ff\n";
             .unwrap_or_else(|e| panic!("failed to read {}: {e}", elf_path.display()));
         let report = validate_for_arch(&elf_bytes, Architecture::TriCore)
             .unwrap_or_else(|e| panic!("{} failed TriCore ELF validation: {e}", elf_rel_path));
-        assert_eq!(report.entry, TRICORE_TESTBOARD_ENTRY);
+        assert!(
+            report.entry >= TRICORE_TESTBOARD_ENTRY
+                && report.entry < TRICORE_TESTBOARD_ENTRY + 0x0030_0000,
+            "expected TriCore PFLASH0 entry for {}, got 0x{:08x}",
+            elf_rel_path,
+            report.entry
+        );
         let halt_pc = find_symbol_value_elf32(&elf_bytes, "_halt")
             .expect("failed to inspect ELF symtab")
             .unwrap_or_else(|| panic!("missing _halt symbol in {}", elf_rel_path));
@@ -1397,7 +1413,8 @@ GPR D00: d0006ff4 00000000 000000ff\n";
             .unwrap_or_else(|e| panic!("QEMU execution of {} failed: {e}", elf_rel_path));
         assert!(
             res.pc_visited_entry,
-            "expected QEMU trace to visit _start 0x80000000 for {}; log:\n{}",
+            "expected QEMU trace to visit _start 0x{:08x} for {}; log:\n{}",
+            report.entry,
             elf_rel_path,
             preview_log(&res.raw_log)
         );
