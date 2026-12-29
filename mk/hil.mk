@@ -68,7 +68,7 @@ hil-tc4d9-hv: check-hil-env build-tc4d9-hil-hv ## Run TC4D9XP +hv HIL test
 
 build-tc4d9-hil-c: install-toolchain build/bsp/tricore_tc4xx_start_ram.o ## Build TC4D9XP C++17 HIL ELF
 	@mkdir -p build/clang-hil
-	$(TOOLCHAIN_BIN)/clang++ --target=tricore-unknown-none-eabi -mcpu=tc49x -std=c++17 -fexceptions -frtti -O2 -g -Wall -Werror -nostartfiles build/bsp/tricore_tc4xx_start_ram.o -T bsp/tricore-tc4xx/ram-hil.x tests/clang/tc4d9_hil_c.cpp -lm -o build/clang-hil/tc4d9_hil_c.elf
+	$(TOOLCHAIN_BIN)/clang++ --target=tricore-unknown-none-eabi -mcpu=tc49x -std=c++17 -fexceptions -frtti -O2 -g -Wall -Werror -ffunction-sections -fdata-sections -Wl,--gc-sections -nostartfiles build/bsp/tricore_tc4xx_start_ram.o -T bsp/tricore-tc4xx/ram-hil.x tests/clang/tc4d9_hil_c.cpp -lm -o build/clang-hil/tc4d9_hil_c.elf
 	readelf -h build/clang-hil/tc4d9_hil_c.elf | grep -q "0x80000"
 	readelf -S build/clang-hil/tc4d9_hil_c.elf | grep -q "\.eh_frame" && readelf -S build/clang-hil/tc4d9_hil_c.elf | grep -q "\.gcc_except_table"
 	python3 scripts/elf32_util.py check-ram build/clang-hil/tc4d9_hil_c.elf --profile tc4d9
