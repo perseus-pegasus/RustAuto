@@ -221,6 +221,8 @@ test-c-runtime-host: ## Build and run host C runtime allocator and RTT console t
 		-c runtime/c/src/math.c -o build/c-runtime-host/math.o
 	$(HOST_CC) -O2 -Wall -Werror tests/runtime/math_fmod_test.c build/c-runtime-host/math.o -lm -o build/c-runtime-host/math_fmod_test
 	build/c-runtime-host/math_fmod_test
+	$(HOST_CC) -O2 -Wall -Werror tests/runtime/math_sqrt_powf_test.c build/c-runtime-host/math.o -lm -o build/c-runtime-host/math_sqrt_powf_test
+	build/c-runtime-host/math_sqrt_powf_test
 	$(HOST_CC) -O2 -Wall -Werror tests/runtime/math_expanded_test.c build/c-runtime-host/math.o -lm -o build/c-runtime-host/math_expanded_test
 	build/c-runtime-host/math_expanded_test
 	$(HOST_CC) -O2 -Wall -Werror tests/runtime/stdlib_expanded_test.c build/c-runtime-host/stdlib.o build/c-runtime-host/stdio.o -lm -o build/c-runtime-host/stdlib_expanded_test
