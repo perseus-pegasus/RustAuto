@@ -283,7 +283,7 @@ def build_c_mcdc_elf(mode: str, is_hil: bool = False) -> tuple[Path, Path]:
             *mc_inc, "-filetype=obj", str(ROOT / "bsp" / "tricore-tc3xx" / "start_qemu.s"),
             "-o", str(start_o),
         ])
-        ld_script = ROOT / "runtime" / "c" / "ld" / "tricore_default.ld"
+        ld_script = ROOT / "bsp" / "tricore-tc3xx" / "qemu-testboard.x"
 
     rt_lib = ROOT / "build" / "toolchain" / "lib" / "clang-runtimes" / "tricore" / rt_dir / "lib"
     run([
