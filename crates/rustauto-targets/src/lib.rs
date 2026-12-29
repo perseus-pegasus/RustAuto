@@ -5,6 +5,7 @@ pub mod self_test;
 pub mod sha256;
 pub mod temp_fs;
 pub mod toolchain;
+pub mod up;
 
 use catalog::{allowed_arch_cpu_summary, lookup_arch_cpu, lookup_target};
 use json::{JsonValue, parse_json};
