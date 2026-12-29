@@ -311,6 +311,20 @@ def main(argv: list[str] | None = None) -> int:
     if rc != 0:
         return rc
 
+    utc_env = {**os.environ, "TZ": "UTC"}
+    parity_rc = subprocess.run(
+        ["build/clang-standalone/host_c11_parity"],
+        cwd=ROOT,
+        env=utc_env,
+        check=False,
+    ).returncode
+    if parity_rc < 7:
+        print(
+            f"ERROR: host_c11_parity failed under TZ=UTC with error code {parity_rc}",
+            file=sys.stderr,
+        )
+        return 1
+
     qemu_proc = subprocess.run(
         [
             sys.executable,
@@ -327,6 +341,7 @@ def main(argv: list[str] | None = None) -> int:
             "build/clang-standalone/cpp17_stl_exc_tc37.elf=@exit:build/clang-standalone/host_cpp17_stl_exc:Standalone C++17 STL (-fexceptions)",
         ],
         cwd=ROOT,
+        env=utc_env,
         text=True,
         check=False,
     )

@@ -54,8 +54,9 @@ static void test_sqrtf(void) {
   /* Positive normals */
   const float normals[] = {
       1e-37f, 0.25f, 0.5f, 1.0f, 2.0f, 3.0f, 4.0f, 9.0f, 16.0f,
-      100.0f, 12345.678f, 1e20f, 1e38f, FLT_MAX,
+      100.0f, 169.0f, 12345.678f, 1e20f, 1e38f, FLT_MAX,
   };
+  assert(ra_sqrtf(169.0f) == 13.0f);
   for (size_t i = 0; i < sizeof(normals) / sizeof(normals[0]); ++i) {
     float got = ra_sqrtf(normals[i]);
     float ref = sqrtf(normals[i]);

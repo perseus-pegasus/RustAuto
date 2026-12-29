@@ -312,6 +312,7 @@ def SHA16_ri : InstTC16<(outs DataRegs:$rd), (ins DataRegs:$rs1, simm4:$imm4),
   bits<4> rd;
   bits<4> imm4;
   let Constraints = "$rd = $rs1";
+  let Defs = [PSW];
   let Inst{7-0}   = 0x86;
   let Inst{11-8}  = rd;
   let Inst{15-12} = imm4;
@@ -1194,6 +1195,7 @@ def SHA32_rr : InstTC32<(outs DataRegs:$rd), (ins DataRegs:$rs1, DataRegs:$rs2),
   bits<4> rd;
   bits<4> rs1;
   bits<4> rs2;
+  let Defs = [PSW];
   let Inst{7-0}   = 0x0F;
   let Inst{11-8}  = rs1;
   let Inst{15-12} = rs2;
@@ -1238,7 +1240,9 @@ class InstTC32_RC_Uimm<bits<7> op2, string mnemonic, SDNode OpNode>
 }
 
 def SH32_ri  : InstTC32_RC_Simm<0x00, "sh">;
+let Defs = [PSW] in {
 def SHA32_ri : InstTC32_RC_Simm<0x01, "sha">;
+}
 
 let AddedComplexity = 2 in {
 def : Pat<(shl DataRegs:$rs1, uimm5_imm:$amt),

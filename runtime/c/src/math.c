@@ -856,7 +856,9 @@ static float sqrtf_slow(float x) {
   float sh = 1.0f - (sx * sy) * sy;
   sy = sy + (sy * sh) * (0.5f + 0.375f * sh);
   sy = sy * (1.5f - (0.5f * sx * sy) * sy);
-  return (sx * sy) * 0.000244140625f; /* 2^-12 */
+  float sr = sx * sy;
+  sr = 0.5f * (sr + sx / sr);
+  return sr * 0.000244140625f; /* 2^-12 */
 }
 
 float sqrtf(float x) {
@@ -868,7 +870,8 @@ float sqrtf(float x) {
   float h = 1.0f - (x * y) * y;
   y = y + (y * h) * (0.5f + 0.375f * h);
   y = y * (1.5f - (0.5f * x * y) * y);
-  return x * y;
+  float r = x * y;
+  return 0.5f * (r + x / r);
 }
 
 double sqrt(double x) {
