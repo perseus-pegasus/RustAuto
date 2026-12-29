@@ -17,17 +17,27 @@
 pub const MAX_K2_STEPS: usize = 7;
 
 /// Error returned when PLL configuration or lock acquisition fails.
+#[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClockError {
     /// One or more PLL, peripheral PLL, bus divider, or Flash wait-state
     /// parameters were zero or out of hardware range.
-    InvalidDivider,
+    InvalidDivider = 2,
     /// The System PLL or Peripheral PLL did not assert its `LOCK` (or `K2RDY`)
     /// status bit within the configured polling budget.
-    LockTimeout,
+    LockTimeout = 3,
     /// A `CCUCON` register remained busy (`LCK == 1`) past the configured
     /// polling budget.
-    CcuBusyTimeout,
+    CcuBusyTimeout = 4,
+}
+
+impl ClockError {
+    /// Return the stable non-zero numeric error code passed to
+    /// `_rustauto_clock_init_failed`.
+    #[inline(always)]
+    pub const fn code(self) -> u32 {
+        self as u32
+    }
 }
 
 /// Program Flash (PFLASH) wait-state configuration applied before raising

@@ -1195,6 +1195,18 @@ def run_self_test() -> None:
                 "",
             ),
             (
+                "drop_tc3xx_clock_fail_halt",
+                "bsp/tricore-tc3xx/start.s",
+                "_rustauto_clock_init_failed:\n\tj _halt",
+                "_rustauto_clock_init_failed:\n\tret",
+            ),
+            (
+                "drop_rh850_clock_fail_halt",
+                "bsp/rh850-u2x/start.s",
+                "_rustauto_clock_init_failed:\n\tjr _halt",
+                "_rustauto_clock_init_failed:\n\tjmp [r31]",
+            ),
+            (
                 "drop_tc3xx_secondary_wdt_core1",
                 "bsp/tricore-tc3xx/start.s",
                 "mov d4, 1\n\tcall _rustauto_secondary_watchdog_init",

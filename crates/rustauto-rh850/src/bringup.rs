@@ -112,11 +112,15 @@ pub unsafe extern "C" fn _rustauto_watchdog_init() {
 /// Enabled via the `bringup-clock-default` (or `bringup-flash`) Cargo feature.
 /// Records the initialization status in [`clock_init_status`] and invokes the
 /// overridable weak `_rustauto_clock_init_failed(error_code)` hook on error
-/// instead of silently continuing on the internal oscillator.
+/// (which halts in `_halt` by default unless overridden by a strong
+/// `#[unsafe(no_mangle)]` symbol) instead of silently continuing on the
+/// internal oscillator.
 ///
 /// # Safety
 /// Invoked automatically by `bsp/rh850-u2x/start.s` on PE0 after
-/// `_rustauto_watchdog_init`. Modifies CPG oscillator, PLL, and CPU clock
+/// `_rustauto_watchdog_init` and before `.data`/`.shared_bss` initialization.
+/// Any custom `_rustauto_clock_init_failed` override must not rely on
+/// initialized static memory. Modifies CPG oscillator, PLL, and CPU clock
 /// selection registers.
 #[cfg(feature = "bringup-clock-default")]
 #[unsafe(no_mangle)]
