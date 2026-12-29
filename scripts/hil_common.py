@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared TC4D9XP winIDEA HIL harness utilities for RustAuto."""
 
 from __future__ import annotations

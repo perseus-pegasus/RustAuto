@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Shared standard-library CLI preflight, tool resolution, and error helpers.
 
 Provides executable preflight checks, lazy llvm-dwarfdump resolution, and
