@@ -4,12 +4,6 @@
   ],
   "rust-analyzer.cargo.target": "tricore-tc162-unknown-none-eabi",
   "rust-analyzer.cargo.allTargets": false,
-  "rust-analyzer.cargo.extraEnv": {
-    "RUSTUP_TOOLCHAIN": "rustauto"
-  },
-  "rust-analyzer.server.extraEnv": {
-    "RUSTUP_TOOLCHAIN": "rustauto"
-  },
   "clangd.path": "clangd",
   "clangd.arguments": [
     "--background-index",
