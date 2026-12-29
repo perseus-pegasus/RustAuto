@@ -2,7 +2,7 @@
 
 .PHONY: verify-tblgen test-codegen test-rustc test-core test-link test-alloc test-abi test-fpu \
 	test-opt-levels test-opt-size test-safety test-validation test-std test-std-cpp-interop \
-	test-isa-ext test-rh850-isa test-tricore-isa
+	test-isa-ext test-rh850-isa test-tricore-isa test-qual-negative test-qkit
 
 TBLGEN_OUTPUT_NAMES := $(patsubst -gen-%,%,$(TBLGEN_MODES)) disasm
 TBLGEN_TRICORE_INCS := $(foreach m,$(TBLGEN_OUTPUT_NAMES),build/tblgen/TriCore/TriCoreGen$(m).inc)
@@ -343,3 +343,9 @@ test-tricore-isa: install-toolchain test-link build-tricore-hal build/bsp/tricor
 		LLVM_DWARFDUMP="$(LLVM_DWARFDUMP)" RUSTC_STAGE1="$(RUSTC_STAGE1)" \
 		python3 scripts/test-isa.py --arch tricore
 	@$(MAKE) build-tc4d9-hil build-tc4d9-hil-ext build-tc4d9-hil-hv build-tc4d9-hil-c build-tc4d9-hil-smp build-tc4d9-hil-std build-tc4d9-hil-std-smp
+
+test-qual-negative: install-toolchain ## Run fail-closed ISO 26262-8 negative qualification suite
+	python3 scripts/test-qualification-negative.py
+
+test-qkit: install-toolchain ## Run Customer Qualification Kit (QKit) and generate TQR report
+	python3 scripts/run-qkit.py --prefix build/toolchain --out-dir build/qkit

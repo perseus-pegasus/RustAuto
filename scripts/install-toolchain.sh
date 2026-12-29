@@ -830,6 +830,8 @@ stage_archive_extras() {
   for asset_dir in "${SHARE_ASSET_DIRS[@]}"; do
     if [[ ! -d "${share_dir}/${asset_dir}" && -d "${ROOT_DIR}/${asset_dir}" ]]; then
       cp -a "${ROOT_DIR}/${asset_dir}" "${share_dir}/${asset_dir}"
+      find "${share_dir}/${asset_dir}" -type d -name '__pycache__' -exec rm -rf {} +
+      find "${share_dir}/${asset_dir}" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete
     fi
   done
   for companion_crate in "${COMPANION_CRATES[@]}"; do

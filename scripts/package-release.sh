@@ -216,6 +216,9 @@ build_tarball() {
     fi
   fi
 
+  find "${pkg_dir}" -type d -name '__pycache__' -exec rm -rf {} +
+  find "${pkg_dir}" -type f \( -name '*.pyc' -o -name '*.pyo' \) -delete
+
   cat > "${pkg_dir}/BUILD_METADATA.txt" <<EOF
 Product: RustAuto Compiler Distribution
 Version: ${VERSION}

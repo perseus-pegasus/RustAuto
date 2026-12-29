@@ -942,6 +942,84 @@ class TestReleasePackaging(unittest.TestCase):
             )
             self.assertNotEqual(res_bad_dwarf.returncode, 0)
 
+    def test_package_release_strips_pycache_deterministically(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            fake_repo = root / "repo"
+            fake_repo.mkdir()
+            for name in (
+                "targets",
+                "patches",
+                "cmake",
+                "qualification",
+                "scripts",
+                "crates",
+                "Cargo.toml",
+                "Cargo.lock",
+            ):
+                (fake_repo / name).symlink_to(ROOT_DIR / name)
+            shutil.copytree(ROOT_DIR / "bsp", fake_repo / "bsp")
+
+            pycache_dir = fake_repo / "bsp" / "common" / "__pycache__"
+            pycache_dir.mkdir(parents=True, exist_ok=True)
+            (pycache_dir / "stale.cpython-314.pyc").write_bytes(b"stale-pyc-a")
+            (fake_repo / "bsp" / "common" / "extra.pyc").write_bytes(b"extra-pyc")
+
+            for tgt in NOSTD_TARGETS:
+                tgt_dir = fake_repo / "build" / "sysroot" / tgt
+                tgt_dir.mkdir(parents=True)
+                for lib in ("libcore.rlib", "libcompiler_builtins.rlib", "liballoc.rlib"):
+                    (tgt_dir / lib).write_bytes(f"{tgt}:{lib}\n".encode() * 32)
+
+            env = os.environ.copy()
+            env["SOURCE_DATE_EPOCH"] = "1735689600"
+            env["RUSTAUTO_VERSION"] = "0.4.0"
+            env["RUSTAUTO_JOBS"] = "4"
+            env["CARGO"] = shutil.which("true") or "/bin/true"
+
+            out_a = root / "out_a.tar.gz"
+            out_b = root / "out_b.tar.gz"
+            res_a = subprocess.run(
+                ["bash", str(fake_repo / "scripts" / "package-release.sh"), str(out_a)],
+                env=env,
+                check=False,
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(res_a.returncode, 0, msg=res_a.stderr)
+
+            # Mutate bytecode content between runs; output must remain byte-identical.
+            (pycache_dir / "stale.cpython-314.pyc").write_bytes(b"stale-pyc-different-bytes")
+            res_b = subprocess.run(
+                ["bash", str(fake_repo / "scripts" / "package-release.sh"), str(out_b)],
+                env=env,
+                check=False,
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(res_b.returncode, 0, msg=res_b.stderr)
+            self.assertEqual(out_a.read_bytes(), out_b.read_bytes())
+
+            listing = subprocess.run(
+                ["tar", "-tzf", str(out_a)],
+                check=True,
+                text=True,
+                capture_output=True,
+            ).stdout
+            self.assertNotIn("__pycache__", listing)
+            self.assertNotIn(".pyc", listing)
+            self.assertNotIn(".pyo", listing)
+
+            extract_dir = root / "extract"
+            extract_dir.mkdir()
+            subprocess.run(["tar", "-xzf", str(out_a), "-C", str(extract_dir)], check=True)
+            manifest = (extract_dir / "rustauto-0.4.0-linux-x86_64" / "MANIFEST.sha256").read_text(
+                encoding="utf-8"
+            )
+            self.assertNotIn("__pycache__", manifest)
+            self.assertNotIn(".pyc", manifest)
+            self.assertNotIn(".pyo", manifest)
+
 
 if __name__ == "__main__":
     unittest.main()
