@@ -152,6 +152,7 @@ for manifest_entry in \
   "./toolchain/bin/cargo-fmt" \
   "./toolchain/libexec/rust-analyzer-proc-macro-srv" \
   "./scripts/lsl-to-ld.py" \
+  "./scripts/rlink-to-ld.py" \
   "./scripts/cargo-stack-check.sh" \
   "./scripts/verify-tricore-flash-elf.py" \
   "./scripts/clang-tidy-report.py"; do
@@ -406,6 +407,8 @@ echo "[test-release-tarball] Running clean-room CLI and helper script smoke chec
   "${INSTALL_PREFIX}/bin/llvm-cov" --version >/dev/null
   "${PKG_DIR}/scripts/lsl-to-ld.py" --self-test >/dev/null
   "${INSTALL_PREFIX}/scripts/lsl-to-ld.py" --self-test >/dev/null
+  "${PKG_DIR}/scripts/rlink-to-ld.py" --self-test >/dev/null
+  "${INSTALL_PREFIX}/scripts/rlink-to-ld.py" --self-test >/dev/null
   "${PKG_DIR}/scripts/verify-tricore-flash-elf.py" --self-test >/dev/null
   "${INSTALL_PREFIX}/scripts/verify-tricore-flash-elf.py" --self-test >/dev/null
   "${PKG_DIR}/scripts/cargo-stack-check.sh" --help >/dev/null

@@ -5,7 +5,7 @@
 //! `bsp/tricore-tc3xx/start.s` and `bsp/tricore-tc4xx/start.s` only when its
 //! Cargo feature is explicitly enabled.
 
-use core::sync::atomic::{AtomicU32, AtomicU8, Ordering};
+use core::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use crate::clock::ClockError;
 use crate::mtu::MtuError;

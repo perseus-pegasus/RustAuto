@@ -327,6 +327,7 @@ def _group_specs() -> list[dict]:
             "repo_inputs": [
                 ("scripts/install-toolchain.sh", False),
                 ("scripts/lsl-to-ld.py", False),
+                ("scripts/rlink-to-ld.py", False),
                 ("scripts/cargo-stack-check.sh", False),
                 ("scripts/verify-tricore-flash-elf.py", False),
                 ("scripts/clang-tidy-report.py", False),
