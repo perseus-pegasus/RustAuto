@@ -715,6 +715,16 @@ class TestReleasePackaging(unittest.TestCase):
                 _make_executable(tc_dir / "bin" / extra_bin)
             _make_executable(tc_dir / "libexec" / "rust-analyzer-proc-macro-srv")
 
+            # Use the real rustauto-up binary so post-delete lifecycle checks run faithfully.
+            rustauto_up_bin = ROOT_DIR / "target" / "debug" / "rustauto-up"
+            if not rustauto_up_bin.is_file():
+                subprocess.run(
+                    ["cargo", "build", "-p", "rustauto-targets", "--bin", "rustauto-up"],
+                    cwd=ROOT_DIR,
+                    check=True,
+                )
+            shutil.copy2(rustauto_up_bin, tc_dir / "bin" / "rustauto-up")
+
             rust_src = tc_dir / "lib" / "rustlib" / "src" / "rust" / "library"
             for req_src in ("core/src/lib.rs", "alloc/src/lib.rs", "std/src/lib.rs", "proc_macro/src/lib.rs"):
                 p = rust_src / req_src
@@ -899,11 +909,12 @@ class TestReleasePackaging(unittest.TestCase):
             self.assertEqual(len(dwarf_lines), 16)
             self.assertTrue(all(line.startswith("--verify ") for line in dwarf_lines))
 
-            # Verify exactly 3 --verify runs (upgrade version, default active after rollback, --prefix)
+            # Verify exactly 2 shell --verify runs (upgrade version, --prefix);
+            # post-rollback verification is executed via native rustauto-up verify.
             verify_lines = [
                 line for line in res.stdout.splitlines() if "Verifying installed toolchain integrity" in line
             ]
-            self.assertEqual(len(verify_lines), 3, f"expected 3 deduplicated --verify passes, got: {verify_lines}")
+            self.assertEqual(len(verify_lines), 2, f"expected 2 deduplicated --verify passes, got: {verify_lines}")
 
             # Verify readelf -S failure fails test-release-tarball.sh
             bad_readelf_env = env.copy()
