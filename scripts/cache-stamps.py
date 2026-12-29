@@ -75,6 +75,7 @@ SAFETY_TOOL_CRATES = (
     "rustauto-qemu-runner",
     "rustauto-image",
     "rustauto-elf",
+    "rustauto-bmhd",
 )
 
 
