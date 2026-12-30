@@ -16,6 +16,7 @@
 #include "llvm/CodeGen/RegisterScavenging.h"
 #include "llvm/IR/Function.h"
 #include "llvm/MC/MCDwarf.h"
+#include "llvm/Support/Alignment.h"
 
 using namespace llvm;
 
@@ -201,7 +202,9 @@ bool RH850FrameLowering::hasReservedCallFrame(const MachineFunction &MF) const {
 }
 
 bool RH850FrameLowering::hasFPImpl(const MachineFunction &MF) const {
-  return MF.getFrameInfo().hasVarSizedObjects();
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  return MFI.hasVarSizedObjects() || MFI.isFrameAddressTaken() ||
+         ST.getRegisterInfo()->hasStackRealignment(MF);
 }
 
 static bool hasNonTailCalls(const MachineFunction &MF,
@@ -224,6 +227,8 @@ void RH850FrameLowering::determineCalleeSaves(MachineFunction &MF,
     SavedRegs.set(RH850::R31);
   if (hasFP(MF))
     SavedRegs.set(RH850::R29);
+  if (ST.getRegisterInfo()->hasBasePointer(MF))
+    SavedRegs.set(RH850::R28);
 
   RH850IntKind IntKind = getRH850InterruptKind(MF);
   if (IntKind == RH850IntKind::None)
@@ -267,6 +272,20 @@ static void emitRH850StackAdjustmentNoScratch(MachineBasicBlock &MBB,
         .addImm(Chunk);
     Offset -= Chunk;
   }
+}
+
+static void emitRH850StackRealign(MachineBasicBlock &MBB,
+                                  MachineBasicBlock::iterator InsertPos,
+                                  const DebugLoc &DL, const RH850InstrInfo *TII,
+                                  Align MaxAlign) {
+  unsigned Shift = llvm::Log2(MaxAlign);
+  assert(Shift > 0 && Shift < 32 && "RH850 stack alignment out of range");
+  BuildMI(MBB, InsertPos, DL, TII->get(RH850::SHR16_ri), RH850::R3)
+      .addReg(RH850::R3)
+      .addImm(Shift);
+  BuildMI(MBB, InsertPos, DL, TII->get(RH850::SHL16_ri), RH850::R3)
+      .addReg(RH850::R3)
+      .addImm(Shift);
 }
 
 static void emitRH850StackAdjustment(MachineBasicBlock &MBB,
@@ -571,7 +590,8 @@ void RH850FrameLowering::emitPrologue(MachineFunction &MF,
     return;
 
   const bool NeedsCFI = MF.needsFrameMoves();
-  const TargetRegisterInfo *TRI = ST.getRegisterInfo();
+  const RH850RegisterInfo *TRI = ST.getRegisterInfo();
+  const bool NeedsRealign = TRI->hasStackRealignment(MF);
 
   if (PrepareIt != MBB.end()) {
     DebugLoc DL = PrepareIt->getDebugLoc();
@@ -631,6 +651,12 @@ void RH850FrameLowering::emitPrologue(MachineFunction &MF,
                      MCCFIInstruction::createDefCfaRegister(
                          nullptr, TRI->getDwarfRegNum(RH850::R29, true)));
     }
+    if (NeedsRealign) {
+      emitRH850StackRealign(MBB, InsertPos, DL, TII, MFI.getMaxAlign());
+      if (TRI->hasBasePointer(MF))
+        BuildMI(MBB, InsertPos, DL, TII->get(RH850::MOV16_rr), RH850::R28)
+            .addReg(RH850::R3);
+    }
     emitISRPrologueSaves(MF, MBB, InsertPos, DL, TII, IntKind);
     return;
   }
@@ -677,6 +703,12 @@ void RH850FrameLowering::emitPrologue(MachineFunction &MF,
           MCCFIInstruction::createOffset(nullptr, Entry.DwarfReg, Offset));
     }
   }
+  if (NeedsRealign) {
+    emitRH850StackRealign(MBB, AfterCSR, DL, TII, MFI.getMaxAlign());
+    if (TRI->hasBasePointer(MF))
+      BuildMI(MBB, AfterCSR, DL, TII->get(RH850::MOV16_rr), RH850::R28)
+          .addReg(RH850::R3);
+  }
   emitISRPrologueSaves(MF, MBB, AfterCSR, DL, TII, IntKind);
 }
 
@@ -718,7 +750,8 @@ void RH850FrameLowering::emitEpilogue(MachineFunction &MF,
 
   const bool UseFP = hasFP(MF);
   const bool NeedsCFI = MF.needsFrameMoves();
-  const TargetRegisterInfo *TRI = ST.getRegisterInfo();
+  const RH850RegisterInfo *TRI = ST.getRegisterInfo();
+  const bool NeedsRealign = TRI->hasStackRealignment(MF);
 
   if (DisposeIt != MBB.end()) {
     DebugLoc DL = DisposeIt->getDebugLoc();
@@ -772,6 +805,11 @@ void RH850FrameLowering::emitEpilogue(MachineFunction &MF,
               .addImm(Mask);
       for (unsigned i = 2, e = DisposeIt->getNumOperands(); i != e; ++i)
         RetMIB.add(DisposeIt->getOperand(i));
+      for (const MachineOperand &MO : TermIt->operands()) {
+        if (MO.isReg() && MO.isImplicit() && MO.isUse() &&
+            MO.getReg() != RH850::R31)
+          RetMIB.add(MO);
+      }
       EpMBB->erase(DisposeIt);
       EpMBB->erase(TermIt);
     } else {
@@ -813,6 +851,14 @@ void RH850FrameLowering::emitEpilogue(MachineFunction &MF,
   }
   MachineBasicBlock *EpMBB = emitISREpilogueRestores(
       MF, MBB, BeforeCSR, TermIt, EpDL, TII, IntKind);
+  MachineBasicBlock::iterator RestoreCSRPos = TermIt;
+  while (RestoreCSRPos != EpMBB->begin()) {
+    auto Prev = std::prev(RestoreCSRPos);
+    if (Prev->getFlag(MachineInstr::FrameDestroy) || Prev->isDebugInstr())
+      RestoreCSRPos = Prev;
+    else
+      break;
+  }
   SmallVector<RH850CSRDwarfEntry, 32> RestoredCSRs;
   if (NeedsCFI)
     RestoredCSRs = collectRH850CSRDwarfEntries(MF, TRI, IntKind);
@@ -820,22 +866,22 @@ void RH850FrameLowering::emitEpilogue(MachineFunction &MF,
   const bool HasCFIMutation = !RestoredCSRs.empty() || UseFP || TotalStack != 0;
   bool NeedRestoreCFIState = false;
   if (NeedsCFI && HasCFIMutation && MF.size() > 1) {
-    emitRH850CFI(MF, *EpMBB, TermIt, EpDL, TII,
+    emitRH850CFI(MF, *EpMBB, RestoreCSRPos, EpDL, TII,
                  MCCFIInstruction::createRememberState(nullptr));
     NeedRestoreCFIState = true;
+  }
+  if (UseFP) {
+    BuildMI(*EpMBB, RestoreCSRPos, EpDL, TII->get(RH850::MOV16_rr), RH850::R3)
+        .addReg(RH850::R29);
+    if (NeedsCFI)
+      emitRH850CFI(MF, *EpMBB, RestoreCSRPos, EpDL, TII,
+                   MCCFIInstruction::createDefCfaRegister(
+                       nullptr, TRI->getDwarfRegNum(RH850::R3, true)));
   }
   if (NeedsCFI) {
     for (const RH850CSRDwarfEntry &Entry : RestoredCSRs)
       emitRH850CFI(MF, *EpMBB, TermIt, EpDL, TII,
                    MCCFIInstruction::createRestore(nullptr, Entry.DwarfReg));
-  }
-  if (UseFP) {
-    BuildMI(*EpMBB, TermIt, EpDL, TII->get(RH850::MOV16_rr), RH850::R3)
-        .addReg(RH850::R29);
-    if (NeedsCFI)
-      emitRH850CFI(MF, *EpMBB, TermIt, EpDL, TII,
-                   MCCFIInstruction::createDefCfaRegister(
-                       nullptr, TRI->getDwarfRegNum(RH850::R3, true)));
   }
   if (TotalStack != 0) {
     if (IntKind != RH850IntKind::None && IntKind != RH850IntKind::EIBank)

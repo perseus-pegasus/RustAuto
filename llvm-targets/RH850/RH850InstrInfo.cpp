@@ -27,7 +27,7 @@ RH850InstrInfo::RH850InstrInfo(const RH850Subtarget &ST)
       RI(ST) {}
 
 static bool isUncondBranchOpcode(unsigned Opc) {
-  return Opc == RH850::BR16 || Opc == RH850::BR32 || Opc == RH850::JR32;
+  return Opc == RH850::BR16 || Opc == RH850::JR32;
 }
 
 static bool isCondBranchOpcode(unsigned Opc) {
@@ -356,7 +356,6 @@ RH850InstrInfo::getBranchDestBlock(const MachineInstr &MI) const {
   case RH850::BLTU32:
   case RH850::BGEU32:
   case RH850::BR16:
-  case RH850::BR32:
   case RH850::JR32:
     return MI.getOperand(0).getMBB();
   case RH850::LOOP32:
@@ -381,12 +380,11 @@ bool RH850InstrInfo::isBranchOffsetInRange(unsigned BranchOpc,
   case RH850::BGE32:
   case RH850::BLTU32:
   case RH850::BGEU32:
-  case RH850::BR16:
-  case RH850::BR32:
-    // RH850AsmBackend relaxes 9-bit Bcond16/BR16 to 17-bit Bcond32/BR32 (+/-64 KiB).
+    // RH850AsmBackend relaxes 9-bit Bcond16 to 17-bit Bcond32 (+/-64 KiB).
     return BrOffset >= -65520 && BrOffset <= 65520;
+  case RH850::BR16:
   case RH850::JR32:
-    // 22-bit signed byte displacement (+/-2 MiB) with safety margin.
+    // BR16 relaxes to JR32; 22-bit signed byte displacement (+/-2 MiB) with safety margin.
     return BrOffset >= -2097136 && BrOffset <= 2097136;
   case RH850::LOOP32:
     // 16-bit unsigned negative magnitude displacement: [-65534, 0].

@@ -58,5 +58,5 @@ rh850_br_test:
 # CHECK: bge
 # CHECK: bgt
 # CHECK: br
-# CHECK: {{[0-9a-f]+}} {{[0-9a-f]+}} {{[0-9a-f]+}} {{[0-9a-f]+}} br
+# CHECK: {{[0-9a-f]+}} {{[0-9a-f]+}} {{[0-9a-f]+}} {{[0-9a-f]+}} jr
 # CHECK: halt

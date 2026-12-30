@@ -106,13 +106,30 @@ def _run_single_spec(
     expected_raw: str,
     label: str,
     symbol: str,
+    arch: str = "tricore",
+    qemu_bin: str | None = None,
 ) -> _SpecResult:
     try:
         expected = _resolve_expected(expected_raw)
         pc = runner.find_symbol(elf, symbol)
-        got = runner.run_qemu_tricore(elf, pc)
+        if arch == "rh850":
+            got = runner.run_qemu_rh850(elf, pc, qemu_bin=qemu_bin)
+        else:
+            got = runner.run_qemu_tricore(elf, pc)
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         return _SpecResult(ok=False, stderr=f"ERROR: {label}: {exc}\n", exit_code=1)
+    if arch == "rh850":
+        if got != expected:
+            return _SpecResult(
+                ok=False,
+                stderr=f"ERROR: {label} mismatch: rh850-u2b r10={got} != expected={expected}\n",
+                exit_code=1,
+            )
+        return _SpecResult(
+            ok=True,
+            stdout=f"{label} QEMU rh850-u2b PASS: r10={got} == expected={expected}\n",
+            exit_code=0,
+        )
     if got != expected:
         return _SpecResult(
             ok=False,
@@ -141,6 +158,17 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--symbol", default="_halt", help="Halt symbol name (default: _halt)")
     parser.add_argument(
+        "--arch",
+        choices=("tricore", "rh850"),
+        default="tricore",
+        help="Target QEMU architecture (default: tricore)",
+    )
+    parser.add_argument(
+        "--optional",
+        action="store_true",
+        help="Skip with exit 0 if optional qemu-system-rh850 is not available",
+    )
+    parser.add_argument(
         "-j",
         "--jobs",
         type=cli_util.positive_int,
@@ -157,21 +185,36 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as exc:
             parser.error(str(exc))
 
-    cli_util.require_tools(
-        [
-            cli_util.ToolSpec(
-                "qemu-system-tricore",
-                "qemu-system-tricore",
-                "Install qemu-system-misc (e.g. 'sudo apt-get install qemu-system-misc').",
-            ),
-        ],
-        root=ROOT,
-    )
-
     runner = _load_qemu_runner()
+    qemu_bin: str | None = None
+    if args.arch == "rh850":
+        qemu_bin = runner.find_qemu_rh850()
+        if qemu_bin is None:
+            if args.optional:
+                print("[SKIP] qemu-system-rh850 not found; skipping optional RH850 QEMU check.")
+                return 0
+            print(
+                "ERROR: qemu-system-rh850 not found (set QEMU_RH850 or install in ~/bin).",
+                file=sys.stderr,
+            )
+            return 1
+    else:
+        cli_util.require_tools(
+            [
+                cli_util.ToolSpec(
+                    "qemu-system-tricore",
+                    "qemu-system-tricore",
+                    "Install qemu-system-misc (e.g. 'sudo apt-get install qemu-system-misc').",
+                ),
+            ],
+            root=ROOT,
+        )
+
     if len(parsed_specs) == 1 or args.jobs == 1:
         for elf, expected_raw, label in parsed_specs:
-            res = _run_single_spec(runner, elf, expected_raw, label, args.symbol)
+            res = _run_single_spec(
+                runner, elf, expected_raw, label, args.symbol, arch=args.arch, qemu_bin=qemu_bin
+            )
             _emit_result(res)
             if not res.ok:
                 return res.exit_code
@@ -180,7 +223,16 @@ def main(argv: list[str] | None = None) -> int:
     workers = min(args.jobs, len(parsed_specs))
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = [
-            pool.submit(_run_single_spec, runner, elf, expected_raw, label, args.symbol)
+            pool.submit(
+                _run_single_spec,
+                runner,
+                elf,
+                expected_raw,
+                label,
+                args.symbol,
+                args.arch,
+                qemu_bin,
+            )
             for elf, expected_raw, label in parsed_specs
         ]
         for idx, fut in enumerate(futures):

@@ -475,15 +475,28 @@ def main(argv: list[str] | None = None) -> int:
         else:
             ef = read_elf32_flags(str(elfrh))
             derr = _verify_dwarf(dwarfdump, elfrh)
-            results.append(
-                CaseResult(
-                    "rh850-O2-elf",
-                    RH850_TARGET,
-                    "O2",
-                    ef == RH850_EFLAGS and derr is None,
-                    f"e_flags=0x{ef:x}" + (f" {derr}" if derr else " dwarf=ok"),
-                )
-            )
+            ok = ef == RH850_EFLAGS and derr is None
+            detail = f"e_flags=0x{ef:x}" + (f" {derr}" if derr else " dwarf=ok")
+            if ok:
+                qemu_rh = cdiff.find_qemu_rh850()
+                if qemu_rh is not None:
+                    halt_pc = find_symbol(str(elfrh), "_halt")
+                    got_rh = cdiff.run_qemu_rh850(str(elfrh), halt_pc, qemu_bin=qemu_rh)
+                    if got_rh == expected and expected != 0:
+                        detail += f" r10=0x{got_rh:08x} == host=0x{expected:08x}"
+                    else:
+                        ok = False
+                        _, failed_rh, first_idx_rh = decode_harness_code(got_rh)
+                        fail_name = (
+                            test_names[first_idx_rh]
+                            if first_idx_rh is not None and 0 <= first_idx_rh < len(test_names)
+                            else f"idx={first_idx_rh}"
+                        )
+                        detail += (
+                            f" r10=0x{got_rh:08x} != host=0x{expected:08x} "
+                            f"failed={failed_rh} first={fail_name}"
+                        )
+            results.append(CaseResult("rh850-O2-elf", RH850_TARGET, "O2", ok, detail))
 
     passed = sum(1 for r in results if r.passed)
     failed = len(results) - passed

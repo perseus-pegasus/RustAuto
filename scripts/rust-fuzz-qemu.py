@@ -731,6 +731,35 @@ def _run_one_nostd(
                 if dwarf_err:
                     _save_failure(fail_dir, f"rfuzz_{idx:04d}_seed{seed}_rh850_O2", src_path, dwarf_err)
                     failures.append(FuzzFailure(idx, seed, "nostd", RH850_TARGET, "O2", dwarf_err))
+                else:
+                    qemu_rh = cdiff.find_qemu_rh850()
+                    if qemu_rh is not None:
+                        try:
+                            rh_halt = find_symbol(str(elfrh), "_halt")
+                            got_rh = cdiff.run_qemu_rh850(str(elfrh), rh_halt, qemu_bin=qemu_rh)
+                        except Exception as exc:
+                            detail = f"rh850 -O2 qemu error: {exc}"
+                            _save_failure(
+                                fail_dir, f"rfuzz_{idx:04d}_seed{seed}_rh850_O2", src_path, detail
+                            )
+                            failures.append(
+                                FuzzFailure(idx, seed, "nostd", RH850_TARGET, "O2", detail)
+                            )
+                        else:
+                            if got_rh != expected:
+                                detail = (
+                                    f"MISMATCH rh850-u2b -O2: got=0x{got_rh:08x} != "
+                                    f"host=0x{expected:08x}"
+                                )
+                                _save_failure(
+                                    fail_dir,
+                                    f"rfuzz_{idx:04d}_seed{seed}_rh850_O2",
+                                    src_path,
+                                    detail,
+                                )
+                                failures.append(
+                                    FuzzFailure(idx, seed, "nostd", RH850_TARGET, "O2", detail)
+                                )
 
     return failures
 

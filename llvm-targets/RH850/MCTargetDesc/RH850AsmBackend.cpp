@@ -171,7 +171,7 @@ public:
     case RH850::BEQ16:  Inst.setOpcode(RH850::BEQ32);  break;
     case RH850::BNH16:  Inst.setOpcode(RH850::BNH32);  break;
     case RH850::BN16:   Inst.setOpcode(RH850::BN32);   break;
-    case RH850::BR16:   Inst.setOpcode(RH850::BR32);   break;
+    case RH850::BR16:   Inst.setOpcode(RH850::JR32);   break;
     case RH850::BLT16:  Inst.setOpcode(RH850::BLT32);  break;
     case RH850::BLE16:  Inst.setOpcode(RH850::BLE32);  break;
     case RH850::BNV16:  Inst.setOpcode(RH850::BNV32);  break;

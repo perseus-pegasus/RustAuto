@@ -153,6 +153,44 @@ class TestIncrementalQemuTraceTailing(unittest.TestCase):
             finally:
                 os.environ["PATH"] = old_path
 
+    def test_rh850_streaming_parser_and_mock_qemu(self):
+        sample = (
+            "pc=0x00000000 psw=0x00000020 rbase=0x00000000\n"
+            "r8 =0x00000000 r9 =0x00000000 r10=0x00000011 r11=0x00000000\n"
+            "pc=0x00001646 psw=0x00010020 rbase=0x00000000\n"
+            "r8 =0x00000000 r9 =0x00000000 r10=0x0000006c r11=0x00000000\n"
+        )
+        self.assertEqual(cdiff.parse_r10_at_pc(sample, 0x1646), 0x6C)
+        for chunk in (1, 3, 7, 19, len(sample)):
+            p = cdiff.Rh850TraceStreamParser(0x1646)
+            for i in range(0, len(sample), chunk):
+                p.feed(sample[i : i + chunk])
+            self.assertEqual(p.r10_value, 0x6C)
+
+        with tempfile.TemporaryDirectory(prefix="rustauto-mock-rh850-") as td:
+            mock_bin = os.path.join(td, "qemu-system-rh850")
+            elf_path = os.path.join(td, "dummy.elf")
+            Path(elf_path).write_bytes(b"\x7fELF")
+            Path(mock_bin).write_text(
+                f"#!{sys.executable}\n"
+                "import sys, time\n"
+                "args = sys.argv[1:]\n"
+                "log_path = args[args.index('-D') + 1]\n"
+                "with open(log_path, 'w', encoding='ascii') as f:\n"
+                "    f.write('pc=0x00001400 psw=0x00000020\\n')\n"
+                "    f.write('r8 =0x00000000 r9 =0x00000000 r10=0x00000001 r11=0x00000000\\n')\n"
+                "    f.flush()\n"
+                "    time.sleep(0.03)\n"
+                "    f.write('pc=0x00001646 psw=0x00010020\\n')\n"
+                "    f.write('r8 =0x00000000 r9 =0x00000000 r10=0x0000014f r11=0x00000000\\n')\n"
+                "    f.flush()\n"
+                "    time.sleep(2.0)\n",
+                encoding="utf-8",
+            )
+            os.chmod(mock_bin, os.stat(mock_bin).st_mode | stat.S_IXUSR)
+            got = cdiff.run_qemu_rh850(elf_path, 0x1646, timeout_s=2.0, qemu_bin=mock_bin)
+            self.assertEqual(got, 335)
+
 
 if __name__ == "__main__":
     unittest.main()

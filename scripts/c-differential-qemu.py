@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import glob
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -133,6 +134,188 @@ class TraceLogTailer:
 def parse_d2_at_pc(log: str, target_pc: int):
     parser = TraceStreamParser(target_pc)
     return parser.feed(log)
+
+
+def find_qemu_rh850() -> str | None:
+    """Locate qemu-system-rh850 via env overrides, PATH, or ~/bin/qemu-system-rh850."""
+    for env_key in ("QEMU_RH850", "RUSTAUTO_QEMU_RH850_BIN"):
+        val = os.environ.get(env_key, "").strip()
+        if val and os.path.isfile(val) and os.access(val, os.X_OK):
+            return val
+    found = shutil.which("qemu-system-rh850")
+    if found:
+        return found
+    home_bin = Path.home() / "bin" / "qemu-system-rh850"
+    if home_bin.is_file() and os.access(home_bin, os.X_OK):
+        return str(home_bin)
+    return None
+
+
+class Rh850TraceStreamParser:
+    """Stateful streaming line parser for QEMU `-d cpu` RH850 trace logs."""
+
+    def __init__(self, target_pc: int) -> None:
+        self._prefix = f"pc=0x{target_pc:08x}"
+        self._prefix_len = len(self._prefix)
+        self._in_target = False
+        self._carry = ""
+        self.r10_value: int | None = None
+
+    def feed(self, chunk: str) -> int | None:
+        if not chunk:
+            return self.r10_value
+        if self._carry:
+            chunk = self._carry + chunk
+            self._carry = ""
+        last_nl = chunk.rfind("\n")
+        if last_nl == -1:
+            self._carry = chunk
+            return self.r10_value
+        complete = chunk[:last_nl]
+        self._carry = chunk[last_nl + 1 :]
+
+        prefix = self._prefix
+        in_target = self._in_target
+        if not in_target and prefix not in complete:
+            return self.r10_value
+
+        prefix_len = self._prefix_len
+        r10_value = self.r10_value
+        for line in complete.split("\n"):
+            t = line.strip()
+            if t.startswith("pc="):
+                in_target = t.startswith(prefix) and (
+                    len(t) == prefix_len or t[prefix_len].isspace()
+                )
+                continue
+            if in_target and "r10=0x" in t:
+                pos = t.find("r10=0x") + 6
+                if pos + 8 <= len(t):
+                    try:
+                        r10_value = int(t[pos : pos + 8], 16)
+                    except ValueError:
+                        pass
+        self._in_target = in_target
+        self.r10_value = r10_value
+        return r10_value
+
+
+class Rh850TraceLogTailer:
+    """Managed incremental reader for a growing RH850 QEMU `-d cpu` trace file."""
+
+    def __init__(
+        self,
+        log_path: str,
+        target_pc: int,
+        max_bytes: int = MAX_TRACE_LOG_BYTES,
+        chunk_size: int = TRACE_READ_CHUNK_BYTES,
+    ) -> None:
+        self.log_path = log_path
+        self.max_bytes = max_bytes
+        self.chunk_size = chunk_size
+        self.parser = Rh850TraceStreamParser(target_pc)
+        self.bytes_read = 0
+        self._fh = None
+
+    def __enter__(self) -> "Rh850TraceLogTailer":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        self.close()
+
+    def close(self) -> None:
+        if self._fh is not None:
+            try:
+                self._fh.close()
+            finally:
+                self._fh = None
+
+    def drain(self) -> int | None:
+        if self._fh is None:
+            try:
+                self._fh = open(self.log_path, "rb")
+            except FileNotFoundError:
+                return self.parser.r10_value
+        while self.bytes_read < self.max_bytes:
+            to_read = min(self.chunk_size, self.max_bytes - self.bytes_read)
+            raw = self._fh.read(to_read)
+            if not raw:
+                break
+            self.bytes_read += len(raw)
+            self.parser.feed(raw.decode("utf-8", errors="ignore"))
+            if self.parser.r10_value is not None:
+                break
+        return self.parser.r10_value
+
+
+def parse_r10_at_pc(log: str, target_pc: int) -> int | None:
+    parser = Rh850TraceStreamParser(target_pc)
+    return parser.feed(log)
+
+
+def run_qemu_rh850(
+    elf_path: str,
+    halt_pc: int,
+    timeout_s: float = 10.0,
+    machine: str = "rh850-u2b",
+    cpu: str = "g4mh2",
+    qemu_bin: str | None = None,
+) -> int:
+    exe = qemu_bin or find_qemu_rh850()
+    if not exe:
+        raise RuntimeError("qemu-system-rh850 not found (set QEMU_RH850 or install in ~/bin)")
+    with tempfile.NamedTemporaryFile(prefix="rustauto-rh850-", suffix=".log", delete=False) as tf:
+        log_path = tf.name
+    proc = None
+    try:
+        proc = subprocess.Popen(
+            [
+                exe,
+                "-M",
+                machine,
+                "-cpu",
+                cpu,
+                "-nographic",
+                "-monitor",
+                "none",
+                "-serial",
+                "none",
+                "-d",
+                "cpu",
+                "-D",
+                log_path,
+                "-kernel",
+                elf_path,
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        with Rh850TraceLogTailer(log_path, halt_pc, max_bytes=MAX_TRACE_LOG_BYTES) as tailer:
+            t0 = time.monotonic()
+            val = None
+            while time.monotonic() - t0 < timeout_s:
+                val = tailer.drain()
+                if val is not None or tailer.bytes_read >= MAX_TRACE_LOG_BYTES:
+                    break
+                if proc.poll() is not None:
+                    val = tailer.drain()
+                    break
+                time.sleep(0.02)
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+            if val is None:
+                val = tailer.drain()
+        if val is None:
+            raise RuntimeError(f"RH850 QEMU timeout waiting for PC=0x{halt_pc:08x} on {elf_path}")
+        return val
+    finally:
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        if os.path.exists(log_path):
+            os.unlink(log_path)
 
 
 def run_qemu_tricore(elf_path: str, halt_pc: int, timeout_s: float = 10.0) -> int:
@@ -277,9 +460,21 @@ def run_single_test(
             [LLD, "-flavor", "gnu", "--gc-sections", "-T", rh_lds, rh_start, rh_obj, rh_libc, rh_rt, "-o", rh_elf]
         )
         subprocess.check_call([dwarfdump_bin, "--verify", rh_elf], stdout=subprocess.DEVNULL)
+        qemu_rh850 = find_qemu_rh850()
+        if qemu_rh850 is not None and opt == "-O2":
+            rh_halt = find_symbol(rh_elf, "_halt")
+            rh_got = run_qemu_rh850(rh_elf, rh_halt, qemu_bin=qemu_rh850)
+            if rh_got != expected:
+                raise RuntimeError(
+                    f"MISMATCH {name} {opt}: RH850 QEMU r10={rh_got} (0x{rh_got:x}) != "
+                    f"host={expected} (0x{expected:x})"
+                )
+            rh_tag = "rh850=QEMU+DWARF OK"
+        else:
+            rh_tag = "rh850=ELF+DWARF OK"
         passed += 1
         lines.append(
-            f"  [PASS] {name:30s} {opt}  host=tc37x={expected} (0x{expected:x})  rh850=ELF+DWARF OK"
+            f"  [PASS] {name:30s} {opt}  host=tc37x={expected} (0x{expected:x})  {rh_tag}"
         )
 
     # Secondary ISA checks: TriCore TC1.8/DFPU (tc49x) & RH850 G4MH FXU SIMD at -O2

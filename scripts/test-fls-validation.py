@@ -82,7 +82,9 @@ FLS_CLAUSES: tuple[dict[str, str], ...] = (
 
 TC162_TARGET = "tricore-tc162-unknown-none-eabi"
 TC18_TARGET = "tricore-tc18-unknown-none-eabi"
+RH850_TARGET = "rh850-g4mh-unknown-none-eabi"
 TC18_EFLAGS = 0x80000
+RH850_EFLAGS = 0x301501
 
 
 @dataclass
@@ -504,6 +506,69 @@ def run_suite(
                     detail,
                 )
             )
+
+        # 3b. Optional RH850 G4MH live QEMU verification across opt levels
+        qemu_rh = qemu.find_qemu_rh850()
+        rh_start = ROOT_DIR / "build" / "bsp" / "rh850_start.o"
+        rh_ld = ROOT_DIR / "bsp" / "rh850-u2x" / "memory.x"
+        if qemu_rh is not None and rh_start.is_file() and rh_ld.is_file():
+            rh_sys = _find_sysroot(RH850_TARGET, prefix)
+            for opt in opt_levels:
+                work = tmp / f"rh850_O{opt}"
+                work.mkdir()
+                elf = tmp / f"val_fls_rh850_O{opt}.elf"
+                comp = _compile_tricore_elf(
+                    rustc=rustc,
+                    sysroot=rh_sys,
+                    target=RH850_TARGET,
+                    opt=opt,
+                    src=suite_rs,
+                    out_elf=elf,
+                    ld_script=rh_ld,
+                    start_obj=rh_start,
+                    work_dir=work,
+                )
+                if comp.returncode != 0:
+                    cases.append(
+                        FlsCaseResult(
+                            f"FLS-RH850-O{opt}",
+                            "FLS-04.02..FLS-15.16",
+                            RH850_TARGET,
+                            opt,
+                            False,
+                            f"compile failed: {comp.stderr.strip()[:200]}",
+                        )
+                    )
+                    continue
+                eflags = read_elf32_flags(str(elf))
+                dw = _run_cmd([dwarfdump, "--verify", str(elf)])
+                if eflags != RH850_EFLAGS or dw.returncode != 0:
+                    cases.append(
+                        FlsCaseResult(
+                            f"FLS-RH850-O{opt}",
+                            "FLS-04.02..FLS-15.16",
+                            RH850_TARGET,
+                            opt,
+                            False,
+                            f"e_flags=0x{eflags:x} dw_rc={dw.returncode}",
+                        )
+                    )
+                    continue
+                halt_pc = find_symbol(str(elf), "_halt")
+                got = qemu.run_qemu_rh850(str(elf), halt_pc, timeout_s=15.0, qemu_bin=qemu_rh)
+                res = _check_differential_result(
+                    f"FLS-RH850-O{opt}",
+                    "FLS-04.02..FLS-15.16",
+                    RH850_TARGET,
+                    opt,
+                    got,
+                    host_expected,
+                )
+                if res.passed:
+                    res.detail = f"r10=0x{got:08x} == expected=0x{host_expected:08x}"
+                else:
+                    res.detail = f"r10=0x{got:08x} != expected=0x{host_expected:08x}"
+                cases.append(res)
 
         # 4. Active panic=abort trap verification (overflow & bounds)
         panic_specs = (

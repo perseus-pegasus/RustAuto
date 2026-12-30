@@ -37,6 +37,7 @@ test-c-ffi: build-sysroot $(STAGE1_RUST_LLD) build/bsp/tricore_start_qemu.o buil
 	readelf -h build/clang/ffi_tc37.elf | grep -q "0x100000" && readelf -h build/clang/ffi_rh850.elf | grep -q "0x301501"
 	$(LLVM_DWARFDUMP) --verify build/clang/ffi_tc37.elf && $(LLVM_DWARFDUMP) --verify build/clang/ffi_rh850.elf
 	python3 scripts/run-qemu-check.py "build/clang/ffi_tc37.elf=335:C<->Rust FFI"
+	python3 scripts/run-qemu-check.py --arch rh850 --optional "build/clang/ffi_rh850.elf=335:C<->Rust FFI (RH850)"
 	@echo "C <-> Rust FFI tests passed (TriCore QEMU + RH850 ELF/DWARF)."
 
 test-c-diff: build-c-runtime ## Run C differential tests on QEMU

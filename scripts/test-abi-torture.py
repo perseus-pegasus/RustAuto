@@ -386,16 +386,20 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             ef = read_elf32_flags(str(elf))
             derr = _verify_dwarf(dwarfdump, elf)
-            results.append(
-                CaseResult(
-                    cid,
-                    r_tgt,
-                    "O2",
-                    "O2",
-                    ef == want_ef and derr is None,
-                    f"e_flags=0x{ef:x}" + (f" {derr}" if derr else " dwarf=ok"),
-                )
-            )
+            ok = ef == want_ef and derr is None
+            detail = f"e_flags=0x{ef:x}" + (f" {derr}" if derr else " dwarf=ok")
+            if ok and r_tgt in (RH850_TARGET, RH850_CCRH_TARGET):
+                qemu_rh = cdiff.find_qemu_rh850()
+                if qemu_rh is not None:
+                    halt_pc = find_symbol(str(elf), "_halt")
+                    got_rh = cdiff.run_qemu_rh850(str(elf), halt_pc, qemu_bin=qemu_rh)
+                    ok = got_rh == expected and expected != 0
+                    detail += (
+                        f" r10=0x{got_rh:08x} == host=0x{expected:08x}"
+                        if ok
+                        else f" r10=0x{got_rh:08x} != host=0x{expected:08x}"
+                    )
+            results.append(CaseResult(cid, r_tgt, "O2", "O2", ok, detail))
 
     passed = sum(1 for r in results if r.passed)
     failed = len(results) - passed

@@ -42,6 +42,8 @@ pub(crate) fn wait_child_with_timeout(
 pub const TRICORE_TESTBOARD_ENTRY: u32 = 0x8000_0000;
 pub const DEFAULT_TRICORE_CPU: &str = "tc37x";
 pub const DEFAULT_TRICORE_MACHINE: &str = "tricore_testboard";
+pub const DEFAULT_RH850_MACHINE: &str = "rh850-u2b";
+pub const DEFAULT_RH850_CPU: &str = "g4mh2";
 pub const DEFAULT_GDB_PORT: u16 = 1234;
 pub const SEGGER_RTT_SYMBOL: &str = "_SEGGER_RTT";
 pub const SEGGER_RTT_DROPPED_SYMBOL: &str = "_rustauto_rtt_dropped";
@@ -62,6 +64,135 @@ pub fn qemu_tricore_bin() -> String {
         .ok()
         .filter(|v| !v.trim().is_empty())
         .unwrap_or_else(|| "qemu-system-tricore".to_string())
+}
+
+/// Resolves the QEMU RH850 executable path from `QEMU_RH850`, `RUSTAUTO_QEMU_RH850_BIN`,
+/// `PATH`, or `~/bin/qemu-system-rh850`.
+pub fn qemu_rh850_bin() -> Option<String> {
+    for key in ["QEMU_RH850", "RUSTAUTO_QEMU_RH850_BIN"] {
+        if let Ok(val) = std::env::var(key) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() && Path::new(trimmed).is_file() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    if let Ok(path_var) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            let cand = dir.join("qemu-system-rh850");
+            if cand.is_file() {
+                return Some(cand.display().to_string());
+            }
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        let cand = PathBuf::from(home).join("bin").join("qemu-system-rh850");
+        if cand.is_file() {
+            return Some(cand.display().to_string());
+        }
+    }
+    None
+}
+
+/// Parses the last `r10=0xXXXXXXXX` register dump following `pc=0x{target_pc:08x}`
+/// in a `qemu-system-rh850 -d cpu` trace log.
+pub fn parse_rh850_r10_at_pc(log: &str, target_pc: u32) -> Option<u32> {
+    let prefix = format!("pc=0x{target_pc:08x}");
+    let mut in_target = false;
+    let mut r10 = None;
+    for line in log.lines() {
+        let t = line.trim();
+        if t.starts_with("pc=") {
+            in_target = t.starts_with(&prefix)
+                && t.as_bytes()
+                    .get(prefix.len())
+                    .is_none_or(|b| b.is_ascii_whitespace());
+            continue;
+        }
+        if in_target && let Some(pos) = t.find("r10=0x") {
+            let start = pos + 6;
+            if let Some(hex_slice) = t.get(start..start + 8)
+                && let Ok(val) = u32::from_str_radix(hex_slice, 16)
+            {
+                r10 = Some(val);
+            }
+        }
+    }
+    r10
+}
+
+/// Validates an RH850 ELF32 image and executes it on `qemu-system-rh850` until `halt_symbol`
+/// is reached, returning the value of `r10`.
+pub fn run_rh850_elf_capture_r10(
+    elf_path: &Path,
+    halt_symbol: &str,
+    timeout: Duration,
+) -> Result<u32, String> {
+    let qemu_bin = qemu_rh850_bin().ok_or_else(|| {
+        "qemu-system-rh850 not found (set QEMU_RH850 or install in ~/bin)".to_string()
+    })?;
+    let elf_bytes = fs::read(elf_path)
+        .map_err(|e| format!("failed to read ELF {}: {e}", elf_path.display()))?;
+    validate_for_arch(&elf_bytes, Architecture::Rh850)?;
+    let halt_pc = find_symbol_value_elf32(&elf_bytes, halt_symbol)?
+        .ok_or_else(|| format!("symbol '{halt_symbol}' not found in {}", elf_path.display()))?;
+
+    let tmp_dir = PrivateTempDir::new("rustauto-rh850-qemu")
+        .map_err(|e| format!("failed to create temp dir: {e}"))?;
+    let log_path = tmp_dir.path().join("trace.log");
+
+    let mut child = Command::new(&qemu_bin)
+        .args([
+            "-M",
+            DEFAULT_RH850_MACHINE,
+            "-cpu",
+            DEFAULT_RH850_CPU,
+            "-nographic",
+            "-monitor",
+            "none",
+            "-serial",
+            "none",
+            "-d",
+            "cpu",
+            "-D",
+        ])
+        .arg(&log_path)
+        .arg("-kernel")
+        .arg(elf_path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("failed to spawn {qemu_bin}: {e}"))?;
+
+    let start = Instant::now();
+    let mut result = None;
+    while start.elapsed() < timeout {
+        if let Ok(text) = fs::read_to_string(&log_path)
+            && let Some(val) = parse_rh850_r10_at_pc(&text, halt_pc)
+        {
+            result = Some(val);
+            break;
+        }
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) => thread::sleep(Duration::from_millis(20)),
+            Err(_) => break,
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    if result.is_none()
+        && let Ok(text) = fs::read_to_string(&log_path)
+    {
+        result = parse_rh850_r10_at_pc(&text, halt_pc);
+    }
+    result.ok_or_else(|| {
+        format!(
+            "RH850 QEMU timeout waiting for PC=0x{halt_pc:08x} on {}",
+            elf_path.display()
+        )
+    })
 }
 
 /// Builds the `qemu-system-tricore` arguments for interactive GDB stub debugging
@@ -1934,5 +2065,19 @@ else:
             matches!(child.try_wait(), Ok(Some(_))),
             "timed out child should already be killed and reaped"
         );
+    }
+
+    #[test]
+    fn parse_rh850_r10_at_pc_extracts_halt_register() {
+        let log = "\
+pc=0x00001400 psw=0x00000020 rbase=0x00000000
+r8 =0x00000000 r9 =0x00000000 r10=0x00000011 r11=0x00000000
+pc=0x00001646 psw=0x00010020 rbase=0x00000000
+r8 =0x00000000 r9 =0x00000000 r10=0x0000014f r11=0x00000000
+pc=0x000016460 psw=0x00010020 rbase=0x00000000
+r8 =0x00000000 r9 =0x00000000 r10=0xdeadbeef r11=0x00000000
+";
+        assert_eq!(parse_rh850_r10_at_pc(log, 0x1646), Some(335));
+        assert_eq!(parse_rh850_r10_at_pc(log, 0x9999), None);
     }
 }

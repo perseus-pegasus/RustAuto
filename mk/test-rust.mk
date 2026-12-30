@@ -121,6 +121,7 @@ test-link: build-sysroot $(STAGE1_RUST_LLD) build/bsp/tricore_start_qemu.o build
 	readelf -s build/rustc/rh850_exec_smoke.elf | grep -q " _start$$" && readelf -s build/rustc/rh850_exec_smoke.elf | grep -q " rust_main$$"
 	$(LLVM_OBJDUMP) -d --mcpu=rh850g4mh build/rustc/rh850_exec_smoke.elf | grep -q "mulu "
 	@set -e; for e in tricore_exec_smoke.elf tricore_exec_tc3xx.elf rh850_exec_smoke.elf; do $(LLVM_DWARFDUMP) --verify build/rustc/$$e; done
+	python3 scripts/run-qemu-check.py --arch rh850 --optional "build/rustc/rh850_exec_smoke.elf=108:RH850 exec smoke"
 	@echo "LLD linking and DWARF verification passed for TriCore and RH850."
 
 test-alloc: build-sysroot ## Verify alloc collections on TriCore and RH850

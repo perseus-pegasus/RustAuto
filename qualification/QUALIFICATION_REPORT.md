@@ -44,7 +44,7 @@ All **43/43** requirements tracked in [TRACEABILITY_MATRIX.md](TRACEABILITY_MATR
 - **Turnkey Tooling & Standalone C11/C++17 (6)**: `REQ-TOOL-01`, `REQ-CLANG-01`, `REQ-CLANG-02`, `REQ-CLANG-03`, `REQ-CLANG-04`, `REQ-CLANG-05`.
 - **TC4D9XP Silicon, C++17 EH, SMP, RH850/TriCore CFI, Target `std`, Vendor Parity, iLLD Interop, MC/DC, Stack Analyzer, FLS, Clause 12, Compiletest, Core/Alloc, ABI Torture, Rust Fuzz & QKit (21)**: `REQ-TC-SDA`, `REQ-CXX-EH`, `REQ-SMP-01`, `REQ-RH850-CFI`, `REQ-TRICORE-CFI`, `REQ-STD-01`, `REQ-U2B-STD`, `REQ-STD-CPP`, `REQ-VEND-ABI`, `REQ-OPT-02`, `REQ-ILLD-01`, `REQ-MCDC-01`, `REQ-STACK-01`, `REQ-QUAL-01`, `REQ-QUAL-02`, `REQ-QUAL-03`, `REQ-QUAL-04`, `REQ-QUAL-05`, `REQ-QUAL-06`, `REQ-QUAL-07`, `REQ-LIB-01`.
 
-> **Qualification Scope Notice**: TriCore (`TC1.6.2` on QEMU `tc37x` and `TC1.8` on live **AURIX TC4D9XP** silicon) is fully executed and verified. **RH850** (`G3M`/`G3KH`/`G4MH`) is **host-verified only** pending physical RH850 debug probe hardware (`KB-001`, `KB-006`). **No target silicon qualification is claimed for RH850 in `v0.4.0`.**
+> **Qualification Scope Notice**: TriCore (`TC1.6.2` on QEMU `tc37x` and `TC1.8` on live **AURIX TC4D9XP** silicon) is fully executed and verified. **RH850** (`G4MH` / `G4MH2`) is now **live-emulated on QEMU `rh850-u2b` (`g4mh2`)** across differential suites, while physical silicon sign-off remains pending RH850 debug probe hardware (`KB-001`, `KB-006`). **No target silicon qualification is claimed for RH850 in `v0.4.0`.**
 
 ---
 

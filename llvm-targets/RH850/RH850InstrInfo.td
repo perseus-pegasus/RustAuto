@@ -654,10 +654,6 @@ def BP32   : InstRH_Bcond32<0xC, "bp">;
 def BSA32  : InstRH_Bcond32<0xD, "bsa">;
 def BGE32  : InstRH_Bcond32<0xE, "bge">;
 def BGT32  : InstRH_Bcond32<0xF, "bgt">;
-def BR32   : InstRH_Bcond32<0x5, "br"> {
-  let isBarrier = 1;
-  let Uses = [];
-}
 
 def LOOP32 : InstRH32<(outs GPR:$wb), (ins GPR:$reg1, loop16:$disp),
                       "loop $reg1, $disp", []> {

@@ -316,6 +316,17 @@ def run_one(
             msg = f"RH850 e_flags mismatch idx={idx} seed={seed}: 0x{rh_flags:x} != 0x301501"
             save_failure(msg)
             return idx, seed, msg
+        qemu_rh = _cdiff.find_qemu_rh850()
+        if qemu_rh is not None:
+            rh_halt = _cdiff.find_symbol(rh_elf, "_halt")
+            rh_got = _cdiff.run_qemu_rh850(rh_elf, rh_halt, qemu_bin=qemu_rh)
+            if rh_got != expected:
+                msg = (
+                    f"MISMATCH idx={idx} seed={seed} rh850-u2b -O2: "
+                    f"got=0x{rh_got:08x} != host=0x{expected:08x}"
+                )
+                save_failure(msg)
+                return idx, seed, msg
 
         return idx, seed, ""
     except Exception as exc:

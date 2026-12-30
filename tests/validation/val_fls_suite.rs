@@ -1,5 +1,5 @@
-#![cfg_attr(target_arch = "tricore", no_std)]
-#![cfg_attr(target_arch = "tricore", no_main)]
+#![cfg_attr(any(target_arch = "tricore", target_arch = "rh850"), no_std)]
+#![cfg_attr(any(target_arch = "tricore", target_arch = "rh850"), no_main)]
 
 use core::cell::Cell;
 use core::hint::black_box;
@@ -7,7 +7,7 @@ use core::mem::{MaybeUninit, align_of, replace, size_of, swap};
 use core::num::NonZeroU32;
 use core::ptr::{read_unaligned, read_volatile, write_volatile};
 
-#[cfg(target_arch = "tricore")]
+#[cfg(any(target_arch = "tricore", target_arch = "rh850"))]
 #[panic_handler]
 fn panic(_info: &core::panic::PanicInfo<'_>) -> ! {
     loop {}
@@ -542,7 +542,7 @@ pub extern "C" fn rust_main() -> u32 {
     black_box(acc)
 }
 
-#[cfg(not(target_arch = "tricore"))]
+#[cfg(not(any(target_arch = "tricore", target_arch = "rh850")))]
 fn main() {
     println!("{}", rust_main());
 }

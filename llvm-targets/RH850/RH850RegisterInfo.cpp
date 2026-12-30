@@ -61,9 +61,19 @@ BitVector RH850RegisterInfo::getReservedRegs(const MachineFunction &MF) const {
   Reserved.set(RH850::R31);
   Reserved.set(RH850::PSW);
   Reserved.set(RH850::FPSR);
-  if (MF.getSubtarget().getFrameLowering()->hasFP(MF))
+  if (MF.getSubtarget().getFrameLowering()->hasFP(MF)) {
     Reserved.set(RH850::R29);
+    markSuperRegs(Reserved, RH850::R29);
+  }
+  if (hasBasePointer(MF)) {
+    Reserved.set(RH850::R28);
+    markSuperRegs(Reserved, RH850::R28);
+  }
   return Reserved;
+}
+
+bool RH850RegisterInfo::hasBasePointer(const MachineFunction &MF) const {
+  return hasStackRealignment(MF) && MF.getFrameInfo().hasVarSizedObjects();
 }
 
 bool RH850RegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
@@ -74,10 +84,37 @@ bool RH850RegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   const MachineFrameInfo &MFI = MF.getFrameInfo();
 
   int FrameIndex = MI.getOperand(FIOperandNum).getIndex();
-  int64_t EffectiveSPAdj =
-      MF.getSubtarget().getFrameLowering()->hasFP(MF) ? 0 : SPAdj;
+  const bool UseFP = MF.getSubtarget().getFrameLowering()->hasFP(MF);
+  const bool NeedsRealign = hasStackRealignment(MF);
+  const bool IsFixed = MFI.isFixedObjectIndex(FrameIndex);
+  const bool IsFrameCSR = MI.getFlag(MachineInstr::FrameSetup) ||
+                          MI.getFlag(MachineInstr::FrameDestroy);
+  unsigned Opc = MI.getOpcode();
+  const bool IsFXUCSR = IsFrameCSR && (Opc == RH850::STV_W ||
+                                       Opc == RH850::LDV_W ||
+                                       Opc == RH850::LDV_W_LANE);
+  Register BaseReg;
+  int64_t EffectiveSPAdj = 0;
+  if (NeedsRealign) {
+    if (IsFixed || IsFXUCSR) {
+      BaseReg = RH850::R29;
+      EffectiveSPAdj = 0;
+    } else if (IsFrameCSR) {
+      BaseReg = RH850::R3;
+      EffectiveSPAdj = 0;
+    } else if (hasBasePointer(MF)) {
+      BaseReg = RH850::R28;
+      EffectiveSPAdj = 0;
+    } else {
+      BaseReg = RH850::R3;
+      EffectiveSPAdj = SPAdj;
+    }
+  } else {
+    BaseReg = getFrameRegister(MF);
+    EffectiveSPAdj = UseFP ? 0 : SPAdj;
+  }
   int64_t VarArgsSaveSize =
-      MFI.isFixedObjectIndex(FrameIndex)
+      IsFixed
           ? static_cast<int64_t>(
                 MF.getInfo<RH850MachineFunctionInfo>()->getVarArgsSaveSize())
           : 0;
@@ -85,7 +122,6 @@ bool RH850RegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
                    static_cast<int64_t>(MFI.getStackSize()) + VarArgsSaveSize +
                    EffectiveSPAdj + MI.getOperand(FIOperandNum + 1).getImm();
 
-  unsigned Opc = MI.getOpcode();
   bool FitsDisp = false;
   switch (Opc) {
   case RH850::LD48_dw:
@@ -115,11 +151,11 @@ bool RH850RegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
       const TargetInstrInfo &TII = *MF.getSubtarget().getInstrInfo();
       BuildMI(*MI.getParent(), II, MI.getDebugLoc(), TII.get(RH850::MOV16_rr),
               MI.getOperand(0).getReg())
-          .addReg(getFrameRegister(MF));
+          .addReg(BaseReg);
       MI.eraseFromParent();
       return true;
     }
-    MI.getOperand(FIOperandNum).ChangeToRegister(getFrameRegister(MF), false);
+    MI.getOperand(FIOperandNum).ChangeToRegister(BaseReg, false);
     MI.getOperand(FIOperandNum + 1).ChangeToImmediate(Offset);
     return false;
   }
@@ -130,7 +166,7 @@ bool RH850RegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   BuildMI(MBB, II, DL, TII.get(RH850::MOV48_ri), RH850::R1).addImm(Offset);
   BuildMI(MBB, II, DL, TII.get(RH850::ADD16_rr), RH850::R1)
       .addReg(RH850::R1)
-      .addReg(getFrameRegister(MF));
+      .addReg(BaseReg);
   MI.getOperand(FIOperandNum).ChangeToRegister(RH850::R1, false);
   MI.getOperand(FIOperandNum + 1).ChangeToImmediate(0);
   return false;
