@@ -47,6 +47,7 @@ HELPER_SCRIPTS=(
   cargo-stack-check.sh
   verify-tricore-flash-elf.py
   clang-tidy-report.py
+  run-qkit.py
 )
 
 HELPER_MODULES=(

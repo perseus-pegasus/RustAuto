@@ -17,8 +17,8 @@ Clean-room smoke test for a self-contained RustAuto binary release tarball:
      rustauto-up, rustauto-stack-analyzer, rustauto-safety-check, cargo-rustauto-cov,
      rustauto-runner, clippy-driver, cargo-clippy, rustfmt, cargo-fmt,
      rust-analyzer-proc-macro-srv), helper scripts (lsl-to-ld.py,
-     cargo-stack-check.sh, verify-tricore-flash-elf.py,
-     clang-tidy-report.py), rust-src, and all ten target sysroots
+     rlink-to-ld.py, cargo-stack-check.sh, verify-tricore-flash-elf.py,
+     clang-tidy-report.py, run-qkit.py), rust-src, and all ten target sysroots
      (6 no_std with HAL/profiler libs + 4 std).
   4. Verifies that corrupting a file causes install-toolchain.sh to fail
      before creating or modifying the target prefix.
@@ -155,7 +155,8 @@ for manifest_entry in \
   "./scripts/rlink-to-ld.py" \
   "./scripts/cargo-stack-check.sh" \
   "./scripts/verify-tricore-flash-elf.py" \
-  "./scripts/clang-tidy-report.py"; do
+  "./scripts/clang-tidy-report.py" \
+  "./scripts/run-qkit.py"; do
   if ! grep -Fq "  ${manifest_entry}" "${PKG_DIR}/MANIFEST.sha256"; then
     echo "ERROR: MANIFEST.sha256 missing expected entry '${manifest_entry}'." >&2
     exit 1
@@ -415,6 +416,8 @@ echo "[test-release-tarball] Running clean-room CLI and helper script smoke chec
   "${INSTALL_PREFIX}/scripts/cargo-stack-check.sh" --help >/dev/null
   "${PKG_DIR}/scripts/clang-tidy-report.py" --self-test >/dev/null
   "${INSTALL_PREFIX}/scripts/clang-tidy-report.py" --self-test >/dev/null
+  "${PKG_DIR}/scripts/run-qkit.py" --self-test >/dev/null
+  "${INSTALL_PREFIX}/scripts/run-qkit.py" --self-test >/dev/null
 )
 
 echo "[test-release-tarball] Running rustauto-self-test against ${INSTALL_PREFIX}..."

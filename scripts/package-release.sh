@@ -91,6 +91,9 @@ build_tarball() {
   cp -a "${ROOT_DIR}/bsp/tricore-tc4xx/." "${pkg_dir}/bsp/tricore-tc4xx/"
   cp -a "${ROOT_DIR}/bsp/rh850-u2x/." "${pkg_dir}/bsp/rh850-u2x/"
   cp "${ROOT_DIR}"/qualification/*.md "${pkg_dir}/qualification/"
+  if compgen -G "${ROOT_DIR}/qualification/*.json" >/dev/null; then
+    cp "${ROOT_DIR}"/qualification/*.json "${pkg_dir}/qualification/"
+  fi
 
   for bsp_dir in tricore-tc3xx tricore-tc4xx rh850-u2x; do
     for dbg_file in debug.cmm .gdbinit launch.json; do

@@ -62,6 +62,33 @@ class TestRunQkit(unittest.TestCase):
             self.assertEqual(doc["timestamp_utc"], "2025-01-01T00:00:00Z")
             self.assertIn("Tool Qualification Report", tqr_md.read_text(encoding="utf-8"))
 
+    def test_qemu_tricore_fails_closed_when_qemu_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = Path(td) / "qkit_qemu"
+            prefix = Path(td) / "no_such_toolchain"
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--prefix",
+                    str(prefix),
+                    "--out-dir",
+                    str(out_dir),
+                    "--skip-compile",
+                    "--qemu-tricore",
+                ],
+                cwd=ROOT_DIR,
+                env={"PATH": "/usr/bin:/bin"},
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            doc = json.loads((out_dir / "TQR.json").read_text(encoding="utf-8"))
+            qemu_gates = [g for g in doc["gates"] if g["id"] == "QKIT-QEMU-TRICORE"]
+            self.assertEqual(len(qemu_gates), 1)
+            self.assertEqual(qemu_gates[0]["status"], "FAIL")
+
 
 if __name__ == "__main__":
     unittest.main()

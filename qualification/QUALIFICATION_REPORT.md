@@ -38,11 +38,11 @@
 
 ## 2. Requirements Traceability Summary
 
-All **36/36** requirements tracked in [TRACEABILITY_MATRIX.md](TRACEABILITY_MATRIX.md) have automated verification gates and recorded pass evidence:
+All **39/39** requirements tracked in [TRACEABILITY_MATRIX.md](TRACEABILITY_MATRIX.md) have automated verification gates and recorded pass evidence:
 
 - **ISA, ABI, FPU, IRQ, Link, DWARF, Optimization & Safety (16)**: `REQ-ISA-01`, `REQ-ISA-02`, `REQ-ABI-01`, `REQ-ABI-02`, `REQ-FPU-01`, `REQ-FPU-02`, `REQ-IRQ-01`, `REQ-SYS-01`, `REQ-LINK-01`, `REQ-DBG-01`, `REQ-OPT-01`, `REQ-SAFE-01`, `REQ-ATOM-01`, `REQ-VAL-01`, `REQ-REL-01`, `REQ-ISA-03`.
 - **Turnkey Tooling & Standalone C11/C++17 (6)**: `REQ-TOOL-01`, `REQ-CLANG-01`, `REQ-CLANG-02`, `REQ-CLANG-03`, `REQ-CLANG-04`, `REQ-CLANG-05`.
-- **TC4D9XP Silicon, C++17 EH, SMP, RH850/TriCore CFI, Target `std`, Vendor Parity, iLLD Interop, MC/DC, Stack Analyzer & QKit (14)**: `REQ-TC-SDA`, `REQ-CXX-EH`, `REQ-SMP-01`, `REQ-RH850-CFI`, `REQ-TRICORE-CFI`, `REQ-STD-01`, `REQ-U2B-STD`, `REQ-STD-CPP`, `REQ-VEND-ABI`, `REQ-OPT-02`, `REQ-ILLD-01`, `REQ-MCDC-01`, `REQ-STACK-01`, `REQ-QUAL-01`.
+- **TC4D9XP Silicon, C++17 EH, SMP, RH850/TriCore CFI, Target `std`, Vendor Parity, iLLD Interop, MC/DC, Stack Analyzer, FLS, Clause 12 & QKit (17)**: `REQ-TC-SDA`, `REQ-CXX-EH`, `REQ-SMP-01`, `REQ-RH850-CFI`, `REQ-TRICORE-CFI`, `REQ-STD-01`, `REQ-U2B-STD`, `REQ-STD-CPP`, `REQ-VEND-ABI`, `REQ-OPT-02`, `REQ-ILLD-01`, `REQ-MCDC-01`, `REQ-STACK-01`, `REQ-QUAL-01`, `REQ-QUAL-02`, `REQ-QUAL-03`, `REQ-LIB-01`.
 
 > **Qualification Scope Notice**: TriCore (`TC1.6.2` on QEMU `tc37x` and `TC1.8` on live **AURIX TC4D9XP** silicon) is fully executed and verified. **RH850** (`G3M`/`G3KH`/`G4MH`) is **host-verified only** pending physical RH850 debug probe hardware (`KB-001`, `KB-006`). **No target silicon qualification is claimed for RH850 in `v0.4.0`.**
 
@@ -86,6 +86,8 @@ Hardware: **Infineon AURIX TriBoard TC4X9 (`TC4D9XP`, `CPU_ID = 0x00c0c031`)** v
 | CMake & Cargo Demos | `make test-cmake-example test-cargo-example test-cargo-std-example test-cargo-c-ffi` | **PASS** (QEMU `tc37x` + multi-target ELF/DWARF) |
 | Target `std` & C++17 Interop | `make test-std test-std-cpp-interop` | **PASS** (QEMU `tc37x` `d2=85`/`66`/`91`, all 4 `*-unknown-rustauto-eabi` ELF/DWARF clean) |
 | Reproducible Packaging | `make package-release package-toolchain` | **PASS** (`cmp -s` bit-identical archive, `MANIFEST.sha256` verified) |
+| FLS Compiler Validation & Clause 12 Audit | `make test-fls-validation test-clause12-audit` | **PASS** (differential host vs. QEMU `tc37x` across `-O0`/`-O2`/`-Oz`, TC1.8 DFPU/ELF, `panic=abort` traps, stack canary trip, `compiler_builtins` boundary & symbol audit) |
+| Negative Qualification & Customer QKit | `make test-qual-negative test-qkit` | **PASS** (38+ fail-closed negative/adversarial checks incl. response files, duplicate flags, 5-cond MC/DC, truncated raw profile; QKit `TQR.json`/`TQR.md` & traceability cross-check) |
 
 ---
 
@@ -112,6 +114,8 @@ Hardware: **Infineon AURIX TriBoard TC4X9 (`TC4D9XP`, `CPU_ID = 0x00c0c031`)** v
 | [TOOL_CLASSIFICATION.md](TOOL_CLASSIFICATION.md) | v1 qualified scope freeze, per-binary TIA/TCL matrix, Clause 12 library boundary & I3 checklist |
 | [SAFETY_MANUAL.md](SAFETY_MANUAL.md) | Mandatory safety flags, FPU/ABI contracts, C/Rust interop rules & limitations |
 | [KNOWN_BUGS.md](KNOWN_BUGS.md) | Errata, resolved defects, upstream errata triage & open hardware-pending blockers (`KB-001`–`KB-009`) |
-| [TRACEABILITY_MATRIX.md](TRACEABILITY_MATRIX.md) | Full 36-requirement traceability mapping to code and automated gates |
+| [TRACEABILITY_MATRIX.md](TRACEABILITY_MATRIX.md) | Full 39-requirement traceability mapping to code and automated gates |
+| [traceability.json](traceability.json) | Machine-readable bidirectional traceability (`FLS` ↔ `REQ-*` ↔ tests ↔ gates) |
+| [UPSTREAM_ERRATA.md](UPSTREAM_ERRATA.md) | Baseline `rustc 1.101.0` / `llvmorg-22.1.8` errata triage ledger ([upstream_errata.json](upstream_errata.json)) |
 | [BENCHMARKS.md](BENCHMARKS.md) | Live TC4D9XP vs AURIX GCC 11.3.1 & RH850 G4MH size vs Renesas CC-RH V2.08.00 |
 | [ABI_INTEROP.md](ABI_INTEROP.md) | 3-way TC4D9XP vendor ABI interop & CC-RH V2.08.00 compatibility/divergence matrix |

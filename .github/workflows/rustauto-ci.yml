@@ -183,6 +183,26 @@ jobs:
           if-no-files-found: error
           path: build/validation/reproducibility.sha256
 
+      - name: Run ISO 26262-8 Qualification Suites (Negative, FLS, Clause 12 & QKit)
+        run: |
+          make LLC=build/llvm-rustc/bin/llc \
+               test-qual-negative test-fls-validation test-clause12-audit test-qkit
+          python3 scripts/verify-traceability.py \
+               --tqr build/qkit/TQR.json \
+               --fls-report build/validation/fls_validation_report.json
+
+      - name: Upload Qualification Artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rustauto-qualification-artifacts
+          if-no-files-found: error
+          path: |
+            build/qkit/TQR.json
+            build/qkit/TQR.md
+            build/validation/fls_validation_report.json
+            build/clause12/clause12_audit.json
+            build/clause12/clause12_audit.md
+
   validate-clang-runtime-and-fuzz:
     name: Validate Clang, C/C++ Runtime, Std, Examples, LTO & Fuzz
     needs: build-compiler

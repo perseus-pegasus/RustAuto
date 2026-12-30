@@ -608,6 +608,7 @@ class TestInstallToolchainLifecycle(unittest.TestCase):
         "cargo-stack-check.sh",
         "verify-tricore-flash-elf.py",
         "clang-tidy-report.py",
+        "run-qkit.py",
     )
 
     def _create_mock_archive(self, archive_dir: Path, version: str) -> None:

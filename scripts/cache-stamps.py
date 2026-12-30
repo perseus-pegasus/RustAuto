@@ -331,6 +331,7 @@ def _group_specs() -> list[dict]:
                 ("scripts/cargo-stack-check.sh", False),
                 ("scripts/verify-tricore-flash-elf.py", False),
                 ("scripts/clang-tidy-report.py", False),
+                ("scripts/run-qkit.py", False),
                 ("scripts/elf32_util.py", False),
                 ("bsp", False),
                 ("cmake", False),

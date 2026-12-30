@@ -16,7 +16,7 @@ Tracks known defects, unverified execution scope, and mandatory mitigations for 
 
 ## Upstream Baseline Errata Triage (`rustc 1.101.0` & `LLVM 22.1.8`)
 
-Before freezing an ASIL D LTS branch, RustAuto's known-bug database must track not only repository defects (`KB-001`..`KB-009`), but also upstream defects affecting the pinned compiler baselines:
+Before freezing an ASIL D LTS branch, RustAuto's known-bug database tracks not only repository defects (`KB-001`..`KB-009`), but also upstream defects affecting the pinned compiler baselines in the machine-readable ledger [upstream_errata.json](upstream_errata.json) and [UPSTREAM_ERRATA.md](UPSTREAM_ERRATA.md) (validated by `scripts/check-upstream-errata.py`):
 
 1. **Monitored Sources**:
    - **Rust (`1.101.0`)**: `rust-lang/rust` issues labeled `I-unsound`, `A-codegen`, `A-LLVM`, `C-bug` (wrong-code / ICE in `core` or codegen), and RustSec advisories.

@@ -36,7 +36,7 @@ Tool Impact (**TI**) and Tool Error Detection (**TD**) follow ISO 26262-8:2018 T
 
 | Component | Role / Use Case | Potential Malfunction | TI | TD | TCL | Qualification Method (Table 4/5) | In-Repo Verification Gate |
 | :--- | :--- | :--- | :---: | :---: | :---: | :--- | :--- |
-| `rustc` (1.101.0 + patch) | Compiles Rust source to target LLVM IR / objects | Silent miscompilation, wrong ABI, broken panic/overflow lowering | TI2 | TD3 | **TCL3** | Method 1c (Tool Validation) | `make test-validation`, `make test-qual-negative`, `make test-qkit`, FLS suite (planned) |
+| `rustc` (1.101.0 + patch) | Compiles Rust source to target LLVM IR / objects | Silent miscompilation, wrong ABI, broken panic/overflow lowering | TI2 | TD3 | **TCL3** | Method 1c (Tool Validation) | `make test-validation`, `make test-fls-validation`, `make test-qual-negative`, `make test-qkit` |
 | `clang` / `clang++` (LLVM 22.1.8) | Compiles C11 / C++17 source to target objects | Silent miscompilation, wrong calling convention, UB mishandling | TI2 | TD3 | **TCL3** | Method 1c (Tool Validation) | `make test-c-diff`, `make test-c-fuzz`, `make test-qual-negative`, SuperTest (if C/C++ in v1) |
 | `rust-lld` / `lld` (LLD 22.1.8) | Links objects, resolves relocations, emits ELFs | Wrong relocation, silent truncation/overflow, dropped init sections | TI2 | TD3 | **TCL3** | Method 1c (Tool Validation) | `make test-link`, `make test-qual-negative`, `make test-illd-interop` |
 | `llvm-ar` | Archives `.o` into static libraries | Missing/corrupted archive member | TI2 | TD2 | **TCL2** | Method 1c (Tool Validation) / link check | `make test-link`, `make test-standalone-c` |
@@ -63,7 +63,7 @@ Code linked into the target ECU binary is **not** covered by Clause 11 tool qual
 
 | Linked Component | Classification Boundary | v1 Ownership & Qualification Plan |
 | :--- | :--- | :--- |
-| `core`, `compiler_builtins` (`tricore-tc162`/`tc18`) | Target software library (Clause 12 / Part 6) | Define minimal safety-qualified subset; achieve requirements trace + target MC/DC & boundary tests before certificate |
+| `core`, `compiler_builtins` (`tricore-tc162`/`tc18`) | Target software library (Clause 12 / Part 6) | Automated boundary & symbol audit (`make test-clause12-audit`); expand with full target MC/DC before certificate |
 | `alloc` | Target software library | **Excluded from v1 ASIL D baseline** (dynamic allocation disallowed unless explicitly qualified by project) |
 | `libc.a`, `libm.a`, `stack_protector.c`, `crt0.s` | Target software library (C11/C++17) | **Excluded from v1 Rust-only baseline**; if C11/C++17 is included, qualify via Solid Sands SuperGuard + target MC/DC |
 | `std`, `unwind`, `panic_unwind`, `libc++.a` | Target software library | **Excluded from v1** (`*-unknown-rustauto-eabi` and `-fexceptions` non-safety only) |
@@ -79,11 +79,13 @@ Code linked into the target ECU binary is **not** covered by Clause 11 tool qual
 | Readiness Item | Status | Required Action Before Formal ASIL D Certificate |
 | :--- | :---: | :--- |
 | **Per-binary TIA & Library Boundary** | In Repo (Draft) | Review this matrix with accredited I3 assessor (TÜV SÜD / TÜV Rheinland / exida) during concept phase |
-| **Fail-Closed Negative Test Suite** | In Repo | `scripts/test-qualification-negative.py` (`make test-qual-negative`) verifying rejection of invalid flags, syntax/asm errors, undefined symbols, and memory overflows |
-| **Customer Qualification Kit (QKit)** | In Repo | `scripts/run-qkit.py` (`make test-qkit`) producing deterministic `TQR.json` / `TQR.md` in customer environment |
+| **Fail-Closed Negative Test Suite** | In Repo | `scripts/test-qualification-negative.py` (`make test-qual-negative`) verifying rejection of invalid/conflicting flags, response files, syntax/asm errors, undefined symbols, memory overflows, indirect/cyclic stack checks, and 5-condition MC/DC / truncated raw profiles |
+| **Customer Qualification Kit (QKit)** | In Repo | `scripts/run-qkit.py` (bundled in release archives, `make test-qkit`, optional `--qemu-tricore`) producing deterministic `TQR.json` / `TQR.md` in customer environment |
 | **Deterministic Release Packaging** | In Repo | Fixed `__pycache__`/`.pyc` leak in `package-release.sh` & `install-toolchain.sh`; verified via `tests/test_release_packaging.py` |
-| **Formal Language Specification (Rust)** | Pending | Baseline **Ferrocene Language Specification (FLS)** mapped to `rustc 1.101.0` with bidirectional req → test → log traceability |
+| **FLS-Mapped `#![no_std]` Validation Suite** | In Repo (Core Subset) | `scripts/test-fls-validation.py` (`make test-fls-validation`) covering arithmetic, IEEE-754, enums/niches/layout, generics/dyn/closures, `Drop`, `MaybeUninit`/volatile, `panic=abort`, and stack canary; expand to full commercial FLS conformance before certificate |
+| **Clause 12 `compiler_builtins` Audit** | In Repo | `scripts/audit-target-libs.py` (`make test-clause12-audit`) verifying boundary inputs, zero undefined/`alloc`/`std` symbols, and TC1.6.2 soft-float vs. TC1.8 DFPU |
+| **Bidirectional Traceability** | In Repo | `qualification/traceability.json` + `scripts/verify-traceability.py` cross-checking `FLS` ↔ `REQ-*` ↔ tests ↔ `TQR.json` |
 | **C11/C++17 Conformance Suite** | Pending (if in v1) | License and execute **Solid Sands SuperTest** (+ **SuperGuard** for `libc`/`libm`) on target hardware across v1 flags |
 | **Physical Silicon & PFLASH Boot** | Partial | TC4D9XP RAM-HIL complete; run full validation + **PFLASH boot** on physical TC3xx and TC4xx boards (RH850 deferred to v2) |
-| **Upstream Errata & LTS Branch** | Process Defined | Freeze LTS branch (`rustc 1.101.0` + `llvmorg-22.1.8`), triage `I-unsound` / LLVM miscompilations (see [KNOWN_BUGS.md](KNOWN_BUGS.md)), enforce independent PR review + errata notification SLA |
+| **Upstream Errata & LTS Branch** | In Repo (Baseline) | Baseline ledger in `qualification/upstream_errata.json` & [UPSTREAM_ERRATA.md](UPSTREAM_ERRATA.md) (`scripts/check-upstream-errata.py`); continue ongoing triage & SLA on frozen LTS branch |
 | **I3 Independent Assessment** | Pending | Engage independent ISO 26262 assessor (I3) for concept review, process audit, frozen evidence review, and certificate issuance |

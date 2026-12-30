@@ -71,6 +71,8 @@ check-env: ## Verify host toolchain, LLVM headers, and disk space
 
 check-docs: ## Verify documentation consistency checks
 	python3 scripts/check-docs.py
+	python3 scripts/verify-traceability.py
+	python3 scripts/check-upstream-errata.py
 
 check-examples: ## Verify Cargo example portability (no parent-relative paths)
 	@set -e; \
@@ -442,7 +444,11 @@ PYTHON_HOST_TEST_SUITES := \
 	tests/test_rlink_to_ld.py \
 	tests/test_gdb_helpers_and_svd.py \
 	tests/test_qualification_negative.py \
-	tests/test_run_qkit.py
+	tests/test_run_qkit.py \
+	tests/test_fls_validation.py \
+	tests/test_audit_target_libs.py \
+	tests/test_traceability.py \
+	tests/test_upstream_errata.py
 
 PYTHON_HOST_TEST_TARGETS := $(addprefix test-python-host-,$(PYTHON_HOST_TEST_SUITES))
 .PHONY: $(PYTHON_HOST_TEST_TARGETS)
@@ -467,7 +473,7 @@ clean-tests: ## Remove only test output folders under build/
 	rm -rf build/tblgen build/codegen build/rustc build/rustc-std build/bsp build/c-runtime-host \
 		build/clang build/clang-hil build/clang-installed build/clang-lto build/clang-standalone \
 		build/cargo-example build/cargo-std-example build/cargo-c-ffi build/cmake-demo \
-		build/stack-analyzer build/validation build/vendor-abi build/qkit
+		build/stack-analyzer build/validation build/vendor-abi build/qkit build/clause12
 
 clean: ## Remove target/ and disposable build/ outputs (preserves LLVM/venv)
 	rm -rf target

@@ -41,7 +41,7 @@ class TestQualificationNegative(unittest.TestCase):
             self.assertEqual(doc["mode"], "host-only")
             self.assertEqual(doc["verdict"], "PASS")
             self.assertEqual(doc["failed"], 0)
-            self.assertGreaterEqual(doc["total"], 15)
+            self.assertGreaterEqual(doc["total"], 28)
             ids = {case["case_id"] for case in doc["cases"]}
             for required in (
                 "NEG-SC-01",
@@ -55,10 +55,23 @@ class TestQualificationNegative(unittest.TestCase):
                 "NEG-SC-06B",
                 "NEG-SC-07",
                 "NEG-SC-08",
+                "NEG-SC-09",
+                "NEG-SC-10",
+                "NEG-SC-11",
+                "NEG-SC-12",
+                "NEG-SC-13",
+                "NEG-SC-14",
+                "NEG-SC-15",
+                "NEG-SC-16",
                 "NEG-SA-01",
                 "NEG-SA-02",
+                "NEG-SA-03",
+                "NEG-SA-04",
                 "NEG-COV-01",
                 "NEG-COV-02",
+                "NEG-COV-03",
+                "NEG-COV-04",
+                "NEG-COV-05",
             ):
                 self.assertIn(required, ids)
 

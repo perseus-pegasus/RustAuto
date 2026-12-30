@@ -15,15 +15,37 @@ import json
 import os
 from pathlib import Path
 import platform
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from elf32_util import read_elf32_section_headers  # noqa: E402
+from elf32_util import find_symbol, read_elf32_section_headers  # noqa: E402
+
+QEMU_NOSTD_SRC = """#![no_std]
+#![no_main]
+
+use core::hint::black_box;
+use core::panic::PanicInfo;
+
+#[panic_handler]
+fn panic(_info: &PanicInfo<'_>) -> ! {
+    loop {}
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_main() -> u32 {
+    let a = black_box(19u32);
+    let b = black_box(23u32);
+    black_box(a.wrapping_add(b))
+}
+"""
+QEMU_NOSTD_EXPECTED = 42
 
 SCHEMA_VERSION = "1.0"
 STANDARD_REF = "ISO 26262-8:2018 Clause 11"
@@ -453,6 +475,206 @@ def _render_markdown(tqr: dict) -> str:
     return "\n".join(lines)
 
 
+def _parse_qemu_d2_at_pc(log_text: str, target_pc: int) -> int | None:
+    prefix = f"PC: {target_pc:08x}"
+    in_target = False
+    d2_value: int | None = None
+    for line in log_text.splitlines():
+        t = line.strip()
+        if t.startswith("PC:"):
+            in_target = t.startswith(prefix) and (
+                len(t) == len(prefix) or t[len(prefix)].isspace()
+            )
+            continue
+        if in_target and t.startswith("GPR D00:"):
+            cols = t[8:].split()
+            if len(cols) >= 4 and all(len(c) == 8 for c in cols[:4]):
+                try:
+                    d2_value = int(cols[2], 16)
+                except ValueError:
+                    pass
+    return d2_value
+
+
+def _gate_qemu_tricore(prefix: Path) -> dict:
+    gate_name = "TriCore QEMU tc37x #![no_std] execution check"
+    qemu_bin = shutil.which("qemu-system-tricore")
+    if qemu_bin is None:
+        return {
+            "id": "QKIT-QEMU-TRICORE",
+            "name": gate_name,
+            "status": "FAIL",
+            "detail": "qemu-system-tricore not found on PATH",
+        }
+    target = "tricore-tc162-unknown-none-eabi"
+    rustc = prefix / "bin" / "rustc"
+    sysroot = prefix / "lib" / "rustlib" / target / "lib"
+    if not rustc.is_file() or not (sysroot / "libcore.rlib").is_file():
+        return {
+            "id": "QKIT-QEMU-TRICORE",
+            "name": gate_name,
+            "status": "FAIL",
+            "detail": f"missing rustc or {target} sysroot under {prefix}",
+        }
+
+    repo_root = SCRIPT_DIR.parent
+    ld_candidates = [
+        prefix / "share" / "rustauto" / "bsp" / "tricore-tc3xx" / "qemu-testboard.x",
+        repo_root / "bsp" / "tricore-tc3xx" / "qemu-testboard.x",
+    ]
+    ld_script = next((p for p in ld_candidates if p.is_file()), None)
+    if ld_script is None:
+        return {
+            "id": "QKIT-QEMU-TRICORE",
+            "name": gate_name,
+            "status": "FAIL",
+            "detail": "missing bsp/tricore-tc3xx/qemu-testboard.x linker script",
+        }
+
+    with tempfile.TemporaryDirectory(prefix="rustauto-qkit-qemu-") as td:
+        work = Path(td)
+        start_obj = repo_root / "build" / "bsp" / "tricore_start_qemu.o"
+        if not start_obj.is_file():
+            start_s_candidates = [
+                prefix / "share" / "rustauto" / "bsp" / "tricore-tc3xx" / "start_qemu.s",
+                repo_root / "bsp" / "tricore-tc3xx" / "start_qemu.s",
+            ]
+            start_s = next((p for p in start_s_candidates if p.is_file()), None)
+            inc_root = (
+                prefix / "share" / "rustauto"
+                if (prefix / "share" / "rustauto" / "bsp" / "common").is_dir()
+                else repo_root
+            )
+            mc_candidates = [
+                prefix / "bin" / "llvm-mc",
+                repo_root / "build" / "llvm-rustc" / "bin" / "llvm-mc",
+            ]
+            llvm_mc = next((str(p) for p in mc_candidates if p.is_file()), shutil.which("llvm-mc"))
+            if start_s is None or llvm_mc is None:
+                return {
+                    "id": "QKIT-QEMU-TRICORE",
+                    "name": gate_name,
+                    "status": "FAIL",
+                    "detail": "missing tricore_start_qemu.o or llvm-mc to assemble start_qemu.s",
+                }
+            start_obj = work / "tricore_start_qemu.o"
+            asm_proc = _run(
+                [
+                    llvm_mc,
+                    "-triple=tricore-unknown-none-eabi",
+                    "-mcpu=tc37x",
+                    "-I",
+                    str(inc_root),
+                    "-I",
+                    str(inc_root / "bsp" / "common"),
+                    "-filetype=obj",
+                    str(start_s),
+                    "-o",
+                    str(start_obj),
+                ]
+            )
+            if asm_proc.returncode != 0:
+                return {
+                    "id": "QKIT-QEMU-TRICORE",
+                    "name": gate_name,
+                    "status": "FAIL",
+                    "detail": f"failed to assemble start_qemu.s: {asm_proc.stderr.strip()[:160]}",
+                }
+
+        src = work / "qkit_qemu.rs"
+        elf = work / "qkit_qemu.elf"
+        log_path = work / "qemu.log"
+        src.write_text(QEMU_NOSTD_SRC, encoding="utf-8")
+        comp = _run(
+            [
+                str(rustc),
+                "--target",
+                target,
+                "--edition=2024",
+                "-C",
+                "panic=abort",
+                "-C",
+                "opt-level=2",
+                "--extern",
+                f"core={sysroot / 'libcore.rlib'}",
+                "--extern",
+                f"compiler_builtins={sysroot / 'libcompiler_builtins.rlib'}",
+                "-C",
+                f"link-arg=-T{ld_script}",
+                "-C",
+                f"link-arg={start_obj}",
+                str(src),
+                "-o",
+                str(elf),
+            ],
+            cwd=work,
+        )
+        if comp.returncode != 0 or not elf.is_file():
+            return {
+                "id": "QKIT-QEMU-TRICORE",
+                "name": gate_name,
+                "status": "FAIL",
+                "detail": f"compile failed: {comp.stderr.strip()[:160]}",
+            }
+        halt_pc = find_symbol(str(elf), "_halt")
+        proc = subprocess.Popen(
+            [
+                qemu_bin,
+                "-M",
+                "tricore_testboard",
+                "-cpu",
+                "tc37x",
+                "-nographic",
+                "-monitor",
+                "none",
+                "-serial",
+                "none",
+                "-d",
+                "cpu",
+                "-D",
+                str(log_path),
+                "-kernel",
+                str(elf),
+            ],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        d2_val: int | None = None
+        try:
+            deadline = time.monotonic() + 10.0
+            while time.monotonic() < deadline:
+                if log_path.is_file():
+                    d2_val = _parse_qemu_d2_at_pc(
+                        log_path.read_text(encoding="utf-8", errors="ignore"),
+                        halt_pc,
+                    )
+                    if d2_val is not None:
+                        break
+                if proc.poll() is not None:
+                    break
+                time.sleep(0.05)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+
+        if d2_val != QEMU_NOSTD_EXPECTED:
+            return {
+                "id": "QKIT-QEMU-TRICORE",
+                "name": gate_name,
+                "status": "FAIL",
+                "detail": f"d2={d2_val} != expected={QEMU_NOSTD_EXPECTED}",
+            }
+
+    return {
+        "id": "QKIT-QEMU-TRICORE",
+        "name": gate_name,
+        "status": "PASS",
+        "detail": f"d2={QEMU_NOSTD_EXPECTED} == expected={QEMU_NOSTD_EXPECTED}",
+    }
+
+
 def run_qkit(
     *,
     prefix: Path,
@@ -460,6 +682,7 @@ def run_qkit(
     target: str,
     opt_levels: list[str],
     skip_compile: bool,
+    qemu_tricore: bool = False,
     source_date_epoch: int | None,
 ) -> tuple[int, dict]:
     binaries = _collect_binaries(prefix)
@@ -488,6 +711,8 @@ def run_qkit(
         )
     else:
         gates.append(_gate_repro_compile(prefix, target, opt_levels))
+    if qemu_tricore:
+        gates.append(_gate_qemu_tricore(prefix))
 
     verdict = (
         "PASS"
@@ -655,6 +880,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Skip multi-opt compilation and syntax-rejection checks.",
     )
     parser.add_argument(
+        "--qemu-tricore",
+        action="store_true",
+        help="Run optional TriCore tc37x QEMU #![no_std] execution gate.",
+    )
+    parser.add_argument(
         "--source-date-epoch",
         type=int,
         default=None,
@@ -684,6 +914,7 @@ def main(argv: list[str] | None = None) -> int:
         target=args.target,
         opt_levels=opt_levels,
         skip_compile=args.skip_compile,
+        qemu_tricore=args.qemu_tricore,
         source_date_epoch=args.source_date_epoch,
     )
     for g in tqr["gates"]:

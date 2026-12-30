@@ -115,6 +115,7 @@ INSTALL_TOOLCHAIN_ASSETS := \
 	scripts/cargo-stack-check.sh \
 	scripts/verify-tricore-flash-elf.py \
 	scripts/clang-tidy-report.py \
+	scripts/run-qkit.py \
 	scripts/elf32_util.py \
 	$(shell find bsp cmake qualification crates/rustauto-cc crates/rustauto-bmhd crates/rustauto-profile -type f 2>/dev/null | LC_ALL=C sort)
 

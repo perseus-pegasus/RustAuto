@@ -1,0 +1,1108 @@
+{
+  "schema_version": "1.0",
+  "standard": "ISO 26262-8:2018 Clause 11 & Clause 12",
+  "requirements": [
+    {
+      "id": "REQ-ISA-01",
+      "category": "core-compiler",
+      "summary": "TriCore TC1.6.2 / TC1.8 ISA encodings (`ADD`, `SUB`, `MUL`, `SEL`, `LD`/`ST`, branches, `CSFR`, CSA)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "llvm-targets/TriCore/TriCoreInstrInfo.td",
+        "llvm-targets/TriCore/TriCoreFrameLowering.cpp",
+        "llvm-targets/TriCore/AsmParser/TriCoreAsmParser.cpp"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "verify-tblgen",
+        "test-codegen",
+        "test"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (QEMU `tc37x`: `d2 == 108`)"
+    },
+    {
+      "id": "REQ-ISA-02",
+      "category": "core-compiler",
+      "summary": "RH850 G3M / G3KH / G4MH ISA encodings (`ld.w`/`st.w`, branches, `ldl.w`/`stc.w`, `syncm`, `r31` frame save)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": false,
+      "implementation_files": [
+        "llvm-targets/RH850/RH850InstrInfo.td",
+        "llvm-targets/RH850/RH850FrameLowering.cpp",
+        "llvm-targets/RH850/AsmParser/RH850AsmParser.cpp"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "verify-tblgen",
+        "test-codegen",
+        "test-link"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (TableGen + ELF/DWARF/GDB)"
+    },
+    {
+      "id": "REQ-ABI-01",
+      "category": "core-compiler",
+      "summary": "TriCore EABI pointer (`a4`\u2013`a7`, `a2`), data (`d4`\u2013`d7`, `d2`), and even-pair 64-bit split with `d5` backfill",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "llvm-targets/TriCore/TriCoreCallingConv.td",
+        "llvm-targets/TriCore/TriCoreISelLowering.cpp",
+        "patches/rust-1.101-rustauto.patch"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-abi",
+        "test"
+      ],
+      "qkit_gates": [],
+      "status": "Verified"
+    },
+    {
+      "id": "REQ-ABI-02",
+      "category": "core-compiler",
+      "summary": "RH850 dual ABI (`r6`\u2013`r9`, `r10`): default ELF-EABI even-pair 64-bit alignment (`r8:r9`) with no backfill after skip/spill, and opt-in native CC-RH ABI (`-mabi=ccrh`) with unaligned `r7:r8` pairing",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": false,
+      "implementation_files": [
+        "llvm-targets/RH850/RH850CallingConv.td",
+        "llvm-targets/RH850/RH850ISelLowering.cpp",
+        "patches/rust-1.101-rustauto.patch"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-abi",
+        "test"
+      ],
+      "qkit_gates": [],
+      "status": "Verified"
+    },
+    {
+      "id": "REQ-FPU-01",
+      "category": "core-compiler",
+      "summary": "TriCore hardware single-precision FPU (`+fpu`: `add.f`, `sub.f`, `mul.f`, `div.f`, `cmp.f`, `ftoiz`, `itof`, `utof`, `ftouz`)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "llvm-targets/TriCore/TriCoreInstrInfo.td",
+        "llvm-targets/TriCore/TriCoreISelLowering.cpp",
+        "llvm-targets/TriCore/TriCore.h",
+        "llvm-targets/TriCore/TriCoreISelDAGToDAG.cpp"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-fpu",
+        "test"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (QEMU `tc37x`: `d2 == 42`)"
+    },
+    {
+      "id": "REQ-FPU-02",
+      "category": "core-compiler",
+      "summary": "RH850 hardware single-precision FPU (`+fpu`: `addf.s`, `subf.s`, `mulf.s`, `divf.s`, `trncf.sw`, `cvtf.ws`, `trncf.suw`, `cvtf.uws`, `cmpf.s`+`trfsr`)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": false,
+      "implementation_files": [
+        "llvm-targets/RH850/RH850InstrInfo.td",
+        "llvm-targets/RH850/RH850ISelLowering.cpp",
+        "llvm-targets/RH850/RH850ISelDAGToDAG.cpp"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-fpu",
+        "test-opt-size",
+        "test-opt-levels"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (ASM + OBJ + GDB disasm)"
+    },
+    {
+      "id": "REQ-IRQ-01",
+      "category": "core-compiler",
+      "summary": "Target interrupt & exception return instructions (`disable`/`enable`/`rfe`, `di`/`ei`/`eiret`)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "llvm-targets/TriCore/TriCoreInstrInfo.td",
+        "llvm-targets/TriCore/AsmParser/TriCoreAsmParser.cpp",
+        "llvm-targets/RH850/RH850InstrInfo.td",
+        "llvm-targets/RH850/AsmParser/RH850AsmParser.cpp"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-fpu",
+        "test"
+      ],
+      "qkit_gates": [],
+      "status": "Verified"
+    },
+    {
+      "id": "REQ-SYS-01",
+      "category": "core-compiler",
+      "summary": "Upstream Rust `core`, `compiler_builtins`, and `alloc` sysroot builds across all 6 `#![no_std]` target triples",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "patches/rust-1.101-rustauto.patch",
+        "mk/common.mk",
+        "mk/build.mk",
+        "mk/test-rust.mk"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "build-sysroot",
+        "test-core",
+        "test-alloc"
+      ],
+      "qkit_gates": [],
+      "status": "Verified"
+    },
+    {
+      "id": "REQ-LINK-01",
+      "category": "core-compiler",
+      "summary": "Direct ELF emission, vendor relocations (`R_TRICORE_*`, `R_RH850_*`), LLD linking, & `.data`/`.bss` startup",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "patches/llvm-22-rustauto.patch",
+        "bsp/tricore-tc3xx/*",
+        "bsp/rh850-u2x/*"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-link",
+        "test"
+      ],
+      "qkit_gates": [],
+      "status": "Verified"
+    },
+    {
+      "id": "REQ-DBG-01",
+      "category": "core-compiler",
+      "summary": "DWARF debug verification & vendor debugger source-line inspection readiness",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "bsp/tricore-tc3xx/qemu-testboard.x",
+        "bsp/rh850-u2x/memory.x",
+        "mk/test-rust.mk"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-link",
+        "test-safety"
+      ],
+      "qkit_gates": [],
+      "status": "Verified"
+    },
+    {
+      "id": "REQ-OPT-01",
+      "category": "core-compiler",
+      "summary": "Optimization matrix (`-O0`, `-O2`, `-Oz`), TriCore/RH850 `-Oz` compression + `prepare`/`dispose`, & TC1.8/G4MH dual-issue `SchedMachineModel`",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "llvm-targets/TriCore/*",
+        "llvm-targets/RH850/*",
+        "mk/test-rust.mk",
+        "scripts/elf32_util.py"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-opt-levels",
+        "test-opt-size",
+        "test"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (18 builds across 6 targets \u00d7 3 opt levels + QEMU `-Oz`)"
+    },
+    {
+      "id": "REQ-SAFE-01",
+      "category": "core-compiler",
+      "summary": "Stack-size metadata (`.stack_sizes`) and bit-identical reproducible builds",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [
+        "FLS-21.03"
+      ],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "mk/test-rust.mk",
+        "qualification/SAFETY_MANUAL.md",
+        "qualification/TCL_PLAN.md"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-safety"
+      ],
+      "qkit_gates": [
+        "QKIT-REPRO-COMPILE"
+      ],
+      "status": "Verified"
+    },
+    {
+      "id": "REQ-ATOM-01",
+      "category": "core-compiler",
+      "summary": "Native multi-core 8/16/32-bit hardware atomics (`cmpswap.w`/`swap.w` + `dsync`, `ldl.w`/`stc.w` LL/SC + `syncm`)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "llvm-targets/TriCore/TriCoreInstrInfo.td",
+        "llvm-targets/TriCore/TriCoreInstrInfo.cpp",
+        "llvm-targets/TriCore/TriCoreISelLowering.cpp",
+        "llvm-targets/TriCore/AsmParser/TriCoreAsmParser.cpp",
+        "llvm-targets/RH850/RH850InstrInfo.td",
+        "llvm-targets/RH850/RH850ISelLowering.cpp"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-validation",
+        "test"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (Zero `__atomic_` + QEMU `tc37x`)"
+    },
+    {
+      "id": "REQ-VAL-01",
+      "category": "core-compiler",
+      "summary": "ISO 26262-8 compiler validation suite (semantics matrix `-O0`/`-O2`/`-Oz`, IEEE-754 edge cases, RAII `Drop`, volatile, CoreMark-style benchmark, SHA-256 manifest)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [
+        "FLS-04.02",
+        "FLS-04.03",
+        "FLS-05.03",
+        "FLS-06.05",
+        "FLS-07.03",
+        "FLS-15.16"
+      ],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "tests/validation/*",
+        "crates/rustauto-qemu-runner/src/lib.rs",
+        "mk/test-rust.mk",
+        "scripts/elf32_util.py"
+      ],
+      "test_artifacts": [
+        "tests/validation/*"
+      ],
+      "make_gates": [
+        "test-validation",
+        "test"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (QEMU `tc37x` + 18 SHA-256 checks)"
+    },
+    {
+      "id": "REQ-REL-01",
+      "category": "core-compiler",
+      "summary": "Known-Bug Database (`KB-001`..`KB-009`) and reproducible release packaging (`MANIFEST.sha256`, `cmp -s`, 10 Rust targets)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "qualification/KNOWN_BUGS.md",
+        "scripts/package-release.sh",
+        "mk/packaging.mk"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "package-release",
+        "package-toolchain"
+      ],
+      "qkit_gates": [],
+      "status": "Verified"
+    },
+    {
+      "id": "REQ-ISA-03",
+      "category": "core-compiler",
+      "summary": "Extended hardware ISA (`div`/`div.u`, `madd.f`, `divq`/`divqu`, `fmaf.s`/`sqrtf.s`/`absf.s`/`negf.s`) & IRQ-disabled 64-bit atomic shim",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "llvm-targets/TriCore/TriCoreInstrInfo.td",
+        "llvm-targets/TriCore/TriCoreISelLowering.cpp",
+        "llvm-targets/RH850/RH850InstrInfo.td",
+        "llvm-targets/RH850/RH850ISelDAGToDAG.cpp",
+        "crates/rustauto-atomic64/*"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-isa-ext",
+        "test"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (QEMU `tc37x` + `gdb-multiarch`)"
+    },
+    {
+      "id": "REQ-TOOL-01",
+      "category": "tooling",
+      "summary": "Turnkey self-contained toolchain (`install-toolchain.sh`), real `cargo build` `#![no_std]` workflow, & CI pipeline",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "scripts/install-toolchain.sh",
+        "examples/cargo-nostd-demo/*",
+        ".github/workflows/rustauto-ci.yml",
+        "mk/build.mk",
+        "mk/packaging.mk"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "install-toolchain",
+        "test-cargo-example",
+        "package-toolchain"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (QEMU `tc37x` + RH850 ELF)"
+    },
+    {
+      "id": "REQ-CLANG-01",
+      "category": "clang-runtime",
+      "summary": "Standalone C11/C++17 (`clang`/`clang++` 22) + 8-variant `multilib.yaml` (`tc162`, `tc18`, `g3m`, `g4mh`, `g4mh-fxu`, `g3m-ccrh`, `g4mh-ccrh`, `g4mh-fxu-ccrh`), `crt0`, `libc`, `libm`, `libc++`, RTTI, `setjmp`",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "scripts/build-c-runtime.py",
+        "runtime/c/*",
+        "patches/llvm-22-rustauto.patch"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-lit",
+        "test-clang",
+        "test-standalone-c"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (13+ lit, QEMU `tc37x`, 8 multilib ELFs + DWARF)"
+    },
+    {
+      "id": "REQ-CLANG-02",
+      "category": "clang-runtime",
+      "summary": "Multi-core synchronization in `runtime/c` (`swap.w`/`ldl.w` spinlocks, weak `_rustauto_core_id()` 8-slot `errno`) & hashed spinlock `rustauto-atomic64` (IRQ-preserving `disable`/`restore`)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "runtime/c/src/rustauto_lock.h",
+        "runtime/c/src/stdlib.c",
+        "runtime/c/src/cxxabi.cpp",
+        "runtime/c/src/crt_start.c",
+        "crates/rustauto-atomic64/src/lib.rs"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-standalone-c",
+        "build-atomic64",
+        "test-isa-ext"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (Zero `__atomic_*`, QEMU `tc37x`: `d2 == 72`)"
+    },
+    {
+      "id": "REQ-CLANG-03",
+      "category": "clang-runtime",
+      "summary": "Differential C11/C++17 torture suite (28 tests \u00d7 `-O0`/`-O2`/`-Oz` + `tc49x`/`fxu`) & deterministic UB-free C11 fuzzer (100 programs \u00d7 `-O2`/`-Oz`)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "scripts/c-differential-qemu.py",
+        "scripts/c-fuzz-qemu.py",
+        "tests/clang/torture/*"
+      ],
+      "test_artifacts": [
+        "tests/clang/torture/*"
+      ],
+      "make_gates": [
+        "test-c-diff",
+        "test-c-fuzz"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (84/84 torture + 100/100 fuzz bit-exact on QEMU `tc37x`)"
+    },
+    {
+      "id": "REQ-CLANG-04",
+      "category": "clang-runtime",
+      "summary": "Full LTO (`-flto`), ThinLTO (`-flto=thin`), & cross-language Rust+C ThinLTO (`-C linker-plugin-lto`)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "tests/clang/lto/*",
+        "mk/test-c.mk",
+        "scripts/run-qemu-check.py"
+      ],
+      "test_artifacts": [
+        "tests/clang/lto/*"
+      ],
+      "make_gates": [
+        "test-lto"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (QEMU `tc37x` + `tc49x`/`rh850g4mh` ELF+DWARF)"
+    },
+    {
+      "id": "REQ-CLANG-05",
+      "category": "clang-runtime",
+      "summary": "CMake toolchain files (`tc37x`/`tc49x`/`g3m`/`g4mh`) & mixed Rust+C11+C++17 Cargo FFI demo + TriCore EABI `<= 8B` mixed aggregate parity",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "cmake/*.cmake",
+        "examples/cmake-cpp-demo/*",
+        "examples/cargo-c-ffi-demo/*"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-cmake-example",
+        "test-cargo-c-ffi",
+        "test-c-ffi",
+        "test-installed-c-ffi"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (QEMU `tc37x` + DWARF clean)"
+    },
+    {
+      "id": "REQ-TC-SDA",
+      "category": "silicon-and-safety",
+      "summary": "4-base TriCore SDA (`A0`/`A1`/`A8`/`A9`: `R_TRICORE_16SM`/`16SB`/`16S2`/`16S3`), 16-bit `add.a`/`ld.a`/`st.a`, named CSRs, `ji`/`calli` parser, & TC4D9XP C++17 RAM-only HIL ELF",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "llvm-targets/TriCore/*",
+        "bsp/tricore-tc4xx/*",
+        "tests/clang/tc4d9_hil_c.cpp"
+      ],
+      "test_artifacts": [
+        "tests/clang/tc4d9_hil_c.cpp"
+      ],
+      "make_gates": [
+        "test-lit",
+        "build-tc4d9-hil-c",
+        "hil-tc4d9-c",
+        "test-tricore-isa"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (Live **TC4D9XP**: `8/8 PASS`)"
+    },
+    {
+      "id": "REQ-CXX-EH",
+      "category": "silicon-and-safety",
+      "summary": "Zero-cost Itanium DWARF `.eh_frame` + `.gcc_except_table` C++17 exception unwinding (`libc++.a` on demand) across TriCore & RH850 (`KB-007`)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": false,
+      "implementation_files": [
+        "runtime/c/src/unwind.cpp",
+        "runtime/c/src/unwind_core.cpp",
+        "runtime/c/crt/tricore_unwind.s",
+        "runtime/c/crt/rh850_unwind.s"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-standalone-c",
+        "hil-tc4d9-c"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (QEMU `tc37x` `d2=94` + Live **TC4D9XP** `8/8 PASS`)"
+    },
+    {
+      "id": "REQ-SMP-01",
+      "category": "silicon-and-safety",
+      "summary": "Dual-core `CPU0+CPU1` SMP synchronization (`swap.w`+`dsync` lock, per-core `errno`, concurrent heap, C++17 EH, `rustauto-atomic64` carry)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "tests/clang/tc4d9_hil_smp.cpp",
+        "scripts/hil-tc4d9-smp.py",
+        "crates/rustauto-atomic64/*"
+      ],
+      "test_artifacts": [
+        "tests/clang/tc4d9_hil_smp.cpp"
+      ],
+      "make_gates": [
+        "build-tc4d9-hil-smp",
+        "hil-tc4d9-smp"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (Live **TC4D9XP** `CPU0+CPU1`: `12/12 PASS`)"
+    },
+    {
+      "id": "REQ-RH850-CFI",
+      "category": "silicon-and-safety",
+      "summary": "RH850 `prepare`/`dispose` DWARF CFI directives (`.cfi_def_cfa_offset`/`.cfi_offset`/`.cfi_def_cfa_register`) for interactive debugger unwinding (`KB-006`)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": false,
+      "implementation_files": [
+        "llvm-targets/RH850/RH850FrameLowering.cpp",
+        "tests/lit/CodeGen/RH850/cfi-prologue.ll"
+      ],
+      "test_artifacts": [
+        "tests/lit/CodeGen/RH850/cfi-prologue.ll"
+      ],
+      "make_gates": [
+        "test-lit"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (Host lit; silicon awaits probe)"
+    },
+    {
+      "id": "REQ-TRICORE-CFI",
+      "category": "silicon-and-safety",
+      "summary": "TriCore DWARF CFI `.debug_frame` directives (`.cfi_def_cfa_offset` for `A10` small/large frames, `.cfi_def_cfa_register 30` for `A14` dynamic-alloca frames, epilogue CFI consistency) and default `-z dead-reloc-in-nonalloc=.debug_info=0xffffffff` tombstones on `#![no_std]` targets",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "llvm-targets/TriCore/TriCoreFrameLowering.cpp",
+        "tests/lit/CodeGen/TriCore/cfi-prologue.ll",
+        "tests/lit/LLD/tricore-dwarf-cfi-tombstone.ll",
+        "patches/rust-1.101-rustauto.patch",
+        "targets/*.json"
+      ],
+      "test_artifacts": [
+        "tests/lit/CodeGen/TriCore/cfi-prologue.ll",
+        "tests/lit/LLD/tricore-dwarf-cfi-tombstone.ll"
+      ],
+      "make_gates": [
+        "test-lit",
+        "check-specs",
+        "check-targets"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (Host lit + LLD `--gc-sections` `llvm-dwarfdump --verify`)"
+    },
+    {
+      "id": "REQ-STD-01",
+      "category": "silicon-and-safety",
+      "summary": "Target `std` + Rust `panic=unwind` on 4 `*-unknown-rustauto-eabi` targets (self-contained `crt0.o`/`libc.a`/`libm.a`/`libunwind.a`/`default.ld`, TC1.8 `PCXI.UL` bit-20 fix, `DIV`/`DIV.U` `Inst{19-16}=1H` fix, `KB-005`)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": false,
+      "implementation_files": [
+        "patches/rust-1.101-rustauto.patch",
+        "runtime/c/src/unwind_core.cpp",
+        "llvm-targets/TriCore/TriCoreInstrInfo.td",
+        "examples/cargo-std-demo/*",
+        "bsp/tricore-tc4xx/ram-hil-std.x"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-std",
+        "test-cargo-std-example",
+        "hil-tc4d9-std",
+        "hil-tc4d9-std-smp"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (Live **TC4D9XP** `10/10` + `CPU0+CPU1` SMP `12/12 PASS` + QEMU `tc37x` `d2=85`/`66`)"
+    },
+    {
+      "id": "REQ-U2B-STD",
+      "category": "silicon-and-safety",
+      "summary": "RH850/U2B24E RAM-only `std` + `panic=unwind` HIL ELF (`ram-hil-u2b-std.x`, `rh850_u2b24e_hil_std.rs`, `hil-u2b24e.py --mode std`)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": false,
+      "implementation_files": [
+        "bsp/rh850-u2x/ram-hil-u2b-std.x",
+        "tests/rustc/rh850_u2b24e_hil_std.rs",
+        "scripts/hil-u2b24e.py"
+      ],
+      "test_artifacts": [
+        "tests/rustc/rh850_u2b24e_hil_std.rs"
+      ],
+      "make_gates": [
+        "build-u2b24e-hil-std"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (Host ELF/DWARF/dry-run; silicon awaits probe)"
+    },
+    {
+      "id": "REQ-STD-CPP",
+      "category": "silicon-and-safety",
+      "summary": "Mixed Rust `std` (`panic=unwind`) + C++17 (`throw`/`catch`, RAII cleanup on foreign unwind) sharing `unwind_core.cpp`",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": false,
+      "implementation_files": [
+        "tests/rustc/std_cpp_unwind_helper.cpp",
+        "tests/rustc/std_cpp_unwind_test.rs"
+      ],
+      "test_artifacts": [
+        "tests/rustc/std_cpp_unwind_helper.cpp",
+        "tests/rustc/std_cpp_unwind_test.rs"
+      ],
+      "make_gates": [
+        "test-std-cpp-interop"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (QEMU `tc37x`: `d2=91` + `tc18`/`g4mh` ELF+DWARF)"
+    },
+    {
+      "id": "REQ-VEND-ABI",
+      "category": "silicon-and-safety",
+      "summary": "Real vendor ABI interop: 3-way AURIX GCC 11.3.1 + RustAuto Clang + `rustc` live on TC4D9XP & Renesas CC-RH V2.08.00 matrix (`TCL_PLAN.md` \u00a72)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "tests/vendor-abi/*",
+        "scripts/test-vendor-abi.py",
+        "qualification/ABI_INTEROP.md"
+      ],
+      "test_artifacts": [
+        "tests/vendor-abi/*",
+        "scripts/test-vendor-abi.py"
+      ],
+      "make_gates": [
+        "test-vendor-abi",
+        "test-vendor-abi-hil"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (Live **TC4D9XP**: `10/10 PASS`; CC-RH: 6/6 compat + 4/4 deltas)"
+    },
+    {
+      "id": "REQ-OPT-02",
+      "category": "silicon-and-safety",
+      "summary": "TriCore/RH850 pure `hasSideEffects=0`, `TriCoreTTIImpl`/`RH850TTIImpl` (`Threshold=48, MaxCount=4`), `a15`-implicit 16-bit loads/stores, `cmov`/`cadd`/`caddn` imm, zero-imm elim, `SLD16_*`/`SST16_*`, `SH`/`SHA`/`AND`/`OR`/`XOR`/`Jcc` imm, `EXTRU`, `ADDSC_A32`, direct `FI` folding, 16-bit `SHA16`/`LD16_a_sp`/`ST16_a_sp`/`JZ16_*`/`JNZ16_*`, BOL subwords, `TriCoreLoopOptPass` preheader safety, `BR16`, `MOVEA`/`MOVHI`, & post-RA compression (`KB-003`)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "llvm-targets/TriCore/*",
+        "llvm-targets/RH850/*",
+        "tests/lit/CodeGen/TriCore/*.ll",
+        "tests/lit/CodeGen/RH850/*.ll",
+        "qualification/BENCHMARKS.md"
+      ],
+      "test_artifacts": [
+        "tests/lit/CodeGen/TriCore/*.ll",
+        "tests/lit/CodeGen/RH850/*.ll"
+      ],
+      "make_gates": [
+        "test-lit",
+        "bench-vendor-hil"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (Live **TC4D9XP**: Clang `-O2` `1,462 B` **`-38.4%`** / **1.62\u00d7**, `rustc -O2` `1,722 B` **`-36.7%`** / **1.58\u00d7** vs GCC `-O2`; G4MH Clang `-O2` **`1,218 B` (-16.2%)** / `-Oz` **`938 B` (-35.5%)** vs CC-RH `-Ospeed`)"
+    },
+    {
+      "id": "REQ-ILLD-01",
+      "category": "silicon-and-safety",
+      "summary": "AURIX iLLD / TASKING interop (`__TRICORE_CORE__`, expanded `IfxCpu_IntrinsicsRustAuto.h`, `illd_driver_sim.c`, aligned `KB-008` relocs + bidirectional `aurixgcc` \u2194 `ld.lld`, `aurix-tc{3xx,4dx}-illd.ld`, `scripts/lsl-to-ld.py` v2)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "runtime/c/include/IfxCpu_IntrinsicsRustAuto.h",
+        "bsp/tricore-tc3xx/*illd.ld",
+        "bsp/tricore-tc4xx/*illd.ld",
+        "scripts/lsl-to-ld.py",
+        "patches/llvm-22-rustauto.patch",
+        "llvm-targets/TriCore/*"
+      ],
+      "test_artifacts": [
+        "qualification/TRACEABILITY_MATRIX.md"
+      ],
+      "make_gates": [
+        "test-illd-interop",
+        "test-illd-interop-hil"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (Live **TC4D9XP** `10/10`, QEMU `tc37x` `10/10`, bidirectional `aurixgcc` \u2194 `ld.lld`, `lsl-to-ld` v2 `ld.lld` link)"
+    },
+    {
+      "id": "REQ-MCDC-01",
+      "category": "silicon-and-safety",
+      "summary": "ISO 26262-6 ASIL D MC/DC coverage (native LLVM 22 MC/DC instrumentation in `rustc` via stabilized `-C instrument-coverage=mcdc` / `CoverageLevel::MCDC`, `llvm.instrprof.mcdc.*` & `__llvm_prf_bits`, hardened IRQ+SMP Raw Profile v10 `libclang_rt.profile.a`, safe `#![no_std]` `rustauto-profile` buffer & streaming API, BSP `__llvm_prf_*` sections, zero-dep `cargo-rustauto-cov` CLI with fail-closed `--min-mcdc 100.0`)",
+      "iso_clauses": [
+        "ISO 26262-6:2018 Clause 9",
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "patches/rust-1.101-rustauto.patch",
+        "runtime/c/src/profile_baremetal.c",
+        "crates/rustauto-profile/*",
+        "crates/rustauto-profiler-builtins/*",
+        "crates/cargo-rustauto-cov/*",
+        "tests/mcdc/*",
+        "scripts/test-mcdc.py"
+      ],
+      "test_artifacts": [
+        "tests/mcdc/*",
+        "scripts/test-mcdc.py"
+      ],
+      "make_gates": [
+        "test-mcdc",
+        "test-mcdc-hil"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (Live **TC4D9XP** C11 `100.00%`; QEMU `tc37x` C11 `100%`/`66.67%`/`0%` & Cargo Rust `#![no_std]` default `--min-mcdc 100.0` `100.00%` 4-vector pass, `66.67%` 3-vector fail, `0.00%` complement-only fail; TC1.8 & RH850 G4MH Cargo ELF `__llvm_prf_bits` builds; limits: `max_conditions = 32,767`, `4,096` test vectors/decision; host runtime & CLI unit tests)"
+    },
+    {
+      "id": "REQ-STACK-01",
+      "category": "silicon-and-safety",
+      "summary": "Static worst-case stack-usage, TriCore CSA frame, & call-graph analyzer v2 (`.stack_sizes` + disasm prologue fallback, ISR preemption-priority nesting + CSA, zero-dep JSON `--config`/`--isr`/`stack_overrides`, SCC cycles, strict budgets, JSON/DOT)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "crates/rustauto-stack-analyzer/*",
+        "tests/stack-analyzer/*"
+      ],
+      "test_artifacts": [
+        "tests/stack-analyzer/*"
+      ],
+      "make_gates": [
+        "test-stack-analyzer"
+      ],
+      "qkit_gates": [],
+      "status": "Verified (TriCore `152 B`/`6` CSA, RH850 `160 B`, 44/44 unit & CLI tests)"
+    },
+    {
+      "id": "REQ-QUAL-01",
+      "category": "qualification",
+      "summary": "Formal per-binary TIA & Clause 12 library boundary (`TOOL_CLASSIFICATION.md`), fail-closed negative qualification suite (`test-qualification-negative.py`), and Customer QKit runner (`run-qkit.py` \u2192 `TQR.json`/`TQR.md`) bundled in release archives",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "qualification/TOOL_CLASSIFICATION.md",
+        "scripts/test-qualification-negative.py",
+        "scripts/run-qkit.py",
+        "tests/test_qualification_negative.py",
+        "tests/test_run_qkit.py",
+        "mk/test-rust.mk",
+        "mk/packaging.mk"
+      ],
+      "test_artifacts": [
+        "scripts/test-qualification-negative.py",
+        "tests/test_qualification_negative.py",
+        "tests/test_run_qkit.py"
+      ],
+      "make_gates": [
+        "test-qual-negative",
+        "test-qkit",
+        "test-python-host"
+      ],
+      "qkit_gates": [
+        "QKIT-BIN-INVENTORY",
+        "QKIT-SELF-TEST",
+        "QKIT-SAFETY-CHECK",
+        "QKIT-REPRO-COMPILE"
+      ],
+      "status": "Verified"
+    },
+    {
+      "id": "REQ-QUAL-02",
+      "category": "qualification",
+      "summary": "FLS-mapped `#![no_std]` Rust compiler validation suite (differential host vs. TriCore QEMU `tc37x` across `-O0`/`-O2`/`-Oz`, TC1.8 ELF+DWARF, active `panic=abort` overflow/bounds traps, and `-Z stack-protector=strong` canary trip)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [
+        "FLS-04.02",
+        "FLS-04.03",
+        "FLS-05.03",
+        "FLS-06.05",
+        "FLS-07.03",
+        "FLS-15.14",
+        "FLS-15.16",
+        "FLS-21.03"
+      ],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "tests/validation/val_fls_suite.rs",
+        "tests/validation/val_fls_panic_abort.rs",
+        "tests/validation/val_fls_stack_canary.rs",
+        "scripts/test-fls-validation.py",
+        "tests/test_fls_validation.py",
+        "mk/test-rust.mk"
+      ],
+      "test_artifacts": [
+        "tests/validation/val_fls_suite.rs",
+        "tests/validation/val_fls_panic_abort.rs",
+        "tests/validation/val_fls_stack_canary.rs",
+        "scripts/test-fls-validation.py",
+        "tests/test_fls_validation.py"
+      ],
+      "make_gates": [
+        "test-fls-validation",
+        "test-python-host"
+      ],
+      "qkit_gates": [],
+      "status": "Verified"
+    },
+    {
+      "id": "REQ-QUAL-03",
+      "category": "qualification",
+      "summary": "Machine-readable bidirectional traceability (`traceability.json` + `verify-traceability.py`) and baseline upstream errata ledger (`upstream_errata.json`, `UPSTREAM_ERRATA.md`, `check-upstream-errata.py`)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "qualification/upstream_errata.json",
+        "qualification/UPSTREAM_ERRATA.md",
+        "scripts/verify-traceability.py",
+        "scripts/check-upstream-errata.py",
+        "tests/test_traceability.py",
+        "tests/test_upstream_errata.py",
+        "mk/test-rust.mk"
+      ],
+      "test_artifacts": [
+        "scripts/verify-traceability.py",
+        "tests/test_traceability.py",
+        "tests/test_upstream_errata.py"
+      ],
+      "make_gates": [
+        "check-docs",
+        "test-qkit",
+        "test-python-host"
+      ],
+      "qkit_gates": [
+        "QKIT-BIN-INVENTORY",
+        "QKIT-SELF-TEST",
+        "QKIT-SAFETY-CHECK"
+      ],
+      "status": "Verified"
+    },
+    {
+      "id": "REQ-LIB-01",
+      "category": "clause12-library",
+      "summary": "ISO 26262-8 Clause 12 target-library audit (`compiler_builtins` & `core` subset: 64/128-bit arithmetic, soft-float `f64` on TC1.6.2 vs. hardware DFPU on TC1.8, misaligned `memcpy`/`memmove`/`memset`/`memcmp`, zero undefined or `alloc`/`std` symbols)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 12"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "tests/validation/val_compiler_builtins.rs",
+        "scripts/audit-target-libs.py",
+        "tests/test_audit_target_libs.py",
+        "mk/test-rust.mk"
+      ],
+      "test_artifacts": [
+        "tests/validation/val_compiler_builtins.rs",
+        "scripts/audit-target-libs.py",
+        "tests/test_audit_target_libs.py"
+      ],
+      "make_gates": [
+        "test-clause12-audit",
+        "test-python-host"
+      ],
+      "qkit_gates": [],
+      "status": "Verified"
+    }
+  ],
+  "fls_mapping": [
+    {
+      "clause": "FLS-04.02",
+      "req_ids": [
+        "REQ-QUAL-02",
+        "REQ-VAL-01"
+      ],
+      "test_file": "tests/validation/val_fls_suite.rs",
+      "symbol": "fls_04_02_integer_arithmetic"
+    },
+    {
+      "clause": "FLS-04.03",
+      "req_ids": [
+        "REQ-QUAL-02",
+        "REQ-VAL-01"
+      ],
+      "test_file": "tests/validation/val_fls_suite.rs",
+      "symbol": "fls_04_03_float_ieee754"
+    },
+    {
+      "clause": "FLS-05.03",
+      "req_ids": [
+        "REQ-QUAL-02",
+        "REQ-VAL-01"
+      ],
+      "test_file": "tests/validation/val_fls_suite.rs",
+      "symbol": "fls_05_03_enums_niches_layout"
+    },
+    {
+      "clause": "FLS-06.05",
+      "req_ids": [
+        "REQ-QUAL-02",
+        "REQ-VAL-01"
+      ],
+      "test_file": "tests/validation/val_fls_suite.rs",
+      "symbol": "fls_06_05_generics_dyn_closures"
+    },
+    {
+      "clause": "FLS-07.03",
+      "req_ids": [
+        "REQ-QUAL-02",
+        "REQ-VAL-01"
+      ],
+      "test_file": "tests/validation/val_fls_suite.rs",
+      "symbol": "fls_07_03_drop_order_control_flow"
+    },
+    {
+      "clause": "FLS-15.16",
+      "req_ids": [
+        "REQ-QUAL-02",
+        "REQ-VAL-01"
+      ],
+      "test_file": "tests/validation/val_fls_suite.rs",
+      "symbol": "fls_15_16_memory_maybeuninit_volatile"
+    },
+    {
+      "clause": "FLS-15.14",
+      "req_ids": [
+        "REQ-QUAL-02"
+      ],
+      "test_file": "tests/validation/val_fls_panic_abort.rs",
+      "symbol": "_panic_halt"
+    },
+    {
+      "clause": "FLS-21.03",
+      "req_ids": [
+        "REQ-QUAL-02",
+        "REQ-SAFE-01"
+      ],
+      "test_file": "tests/validation/val_fls_stack_canary.rs",
+      "symbol": "_canary_tripped"
+    }
+  ]
+}

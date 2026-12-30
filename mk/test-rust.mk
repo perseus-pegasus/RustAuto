@@ -2,7 +2,8 @@
 
 .PHONY: verify-tblgen test-codegen test-rustc test-core test-link test-alloc test-abi test-fpu \
 	test-opt-levels test-opt-size test-safety test-validation test-std test-std-cpp-interop \
-	test-isa-ext test-rh850-isa test-tricore-isa test-qual-negative test-qkit
+	test-isa-ext test-rh850-isa test-tricore-isa test-qual-negative test-qkit \
+	test-fls-validation test-clause12-audit
 
 RUSTC_ISOLATED = @mkdir -p $(1) && $(3) -o $(1)/$(notdir $(2)) && mv -f $(1)/$(notdir $(2)) $(2) && rm -rf $(1)
 
@@ -362,5 +363,12 @@ test-tricore-isa: install-toolchain test-link build-tricore-hal build/bsp/tricor
 test-qual-negative: install-toolchain ## Run fail-closed ISO 26262-8 negative qualification suite
 	python3 scripts/test-qualification-negative.py
 
+test-fls-validation: install-toolchain build/bsp/tricore_start_qemu.o build/bsp/tricore_tc4xx_start_ram.o ## Run FLS-mapped #![no_std] Rust validation suite on QEMU tc37x
+	python3 scripts/test-fls-validation.py --json build/validation/fls_validation_report.json
+
+test-clause12-audit: install-toolchain build/bsp/tricore_start_qemu.o build/bsp/tricore_tc4xx_start_ram.o ## Run ISO 26262-8 Clause 12 compiler_builtins audit
+	python3 scripts/audit-target-libs.py --json build/clause12/clause12_audit.json --md build/clause12/clause12_audit.md
+
 test-qkit: install-toolchain ## Run Customer Qualification Kit (QKit) and generate TQR report
 	python3 scripts/run-qkit.py --prefix build/toolchain --out-dir build/qkit
+	python3 scripts/verify-traceability.py --tqr build/qkit/TQR.json

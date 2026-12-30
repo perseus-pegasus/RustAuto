@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.0",
+  "standard": "ISO 26262-8:2018 Clause 11",
+  "baselines": {
+    "rust": "1.101.0",
+    "llvm": "llvmorg-22.1.8"
+  },
+  "v1_scope": {
+    "targets": [
+      "tricore-tc162-unknown-none-eabi",
+      "tricore-tc18-unknown-none-eabi"
+    ],
+    "runtime": "#![no_std] + -C panic=abort",
+    "opt_levels": ["0", "2", "z"]
+  },
+  "entries": [
+    {
+      "id": "UP-RUST-001",
+      "upstream": "rust",
+      "upstream_ref": "rust-lang/rust (I-unsound / panic=unwind cross-FFI triage)",
+      "baseline": "1.101.0",
+      "component": "panic_unwind / std",
+      "v1_reachable": false,
+      "severity": "medium",
+      "summary": "Unwinding across foreign ABI frames and panic_unwind runtime edge cases do not execute under v1 #![no_std] + -C panic=abort.",
+      "mitigation": "Excluded from v1 qualified subset; rustauto-safety-check enforces -C panic=abort on all *-unknown-none-eabi safety targets.",
+      "status": "not_applicable",
+      "verified_by": "scripts/test-qualification-negative.py"
+    },
+    {
+      "id": "UP-RUST-002",
+      "upstream": "rust",
+      "upstream_ref": "rust-lang/rust (A-codegen / -C opt-level=3 & s/1 unverified paths)",
+      "baseline": "1.101.0",
+      "component": "rustc_codegen_llvm",
+      "v1_reachable": false,
+      "severity": "medium",
+      "summary": "Unverified optimization levels (-C opt-level=1, 3, s) are outside the qualified v1 FLS and differential test matrix.",
+      "mitigation": "Excluded from v1; rustauto-safety-check rejects any opt-level outside 0, 2, or z.",
+      "status": "not_applicable",
+      "verified_by": "scripts/test-qualification-negative.py"
+    },
+    {
+      "id": "UP-RUST-003",
+      "upstream": "rust",
+      "upstream_ref": "rust-lang/rust (library/alloc OOM / allocator soundness triage)",
+      "baseline": "1.101.0",
+      "component": "library/alloc",
+      "v1_reachable": false,
+      "severity": "low",
+      "summary": "Dynamic heap allocation defects in alloc are unreachable when firmware links only core and compiler_builtins.",
+      "mitigation": "alloc is excluded from the v1 ASIL D baseline (see qualification/TOOL_CLASSIFICATION.md Section 3); Clause 12 audit asserts zero alloc symbols.",
+      "status": "not_applicable",
+      "verified_by": "scripts/audit-target-libs.py"
+    },
+    {
+      "id": "UP-RUST-004",
+      "upstream": "rust",
+      "upstream_ref": "rust-lang/rust (overflow-checks release default)",
+      "baseline": "1.101.0",
+      "component": "rustc_session / mir",
+      "v1_reachable": true,
+      "severity": "high",
+      "summary": "rustc disables runtime integer overflow checks by default in release builds (-C opt-level=2/z), potentially masking arithmetic overflow.",
+      "mitigation": "rustauto-safety-check requires explicit -C overflow-checks=yes in release profile (unless explicitly opted out); FLS-15.14 verifies active overflow panic=abort trap.",
+      "status": "mitigated",
+      "verified_by": "scripts/test-fls-validation.py"
+    },
+    {
+      "id": "UP-LLVM-001",
+      "upstream": "llvm",
+      "upstream_ref": "llvm/llvm-project (TriCore ADD.F FTZ subnormal handling)",
+      "baseline": "llvmorg-22.1.8",
+      "component": "llvm-targets/TriCore (f32 FPU)",
+      "v1_reachable": true,
+      "severity": "medium",
+      "summary": "Hardware TriCore ADD.F flushes single-precision subnormals to zero (FTZ) per TC1.6.2/TC1.8 architecture manual; ADD.DF preserves f64 subnormals.",
+      "mitigation": "Documented architectural behavior in qualification/KNOWN_BUGS.md (KB-004) and qualification/SAFETY_MANUAL.md; f64 subnormals verified by Clause 12 audit.",
+      "status": "mitigated",
+      "verified_by": "scripts/audit-target-libs.py"
+    },
+    {
+      "id": "UP-LLVM-002",
+      "upstream": "llvm",
+      "upstream_ref": "llvm/llvm-project (max_atomic_width=32 / 64-bit atomics)",
+      "baseline": "llvmorg-22.1.8",
+      "component": "llvm-targets/TriCore (atomics)",
+      "v1_reachable": true,
+      "severity": "medium",
+      "summary": "TriCore targets support native hardware atomics up to 32 bits; 64-bit atomics require runtime library lowering (__atomic_*_8).",
+      "mitigation": "Restrict safety hot paths to <=32-bit atomics or link IRQ-preserving multi-core crates/rustauto-atomic64 (KB-002); verified on TC4D9XP SMP.",
+      "status": "mitigated",
+      "verified_by": "tests/validation/val_atomics.rs"
+    },
+    {
+      "id": "UP-LLVM-003",
+      "upstream": "llvm",
+      "upstream_ref": "llvm/llvm-project (LLVM 22 LTO / ThinLTO triage)",
+      "baseline": "llvmorg-22.1.8",
+      "component": "lld / LTO",
+      "v1_reachable": false,
+      "severity": "medium",
+      "summary": "Cross-TU Full/ThinLTO transformations remain excluded from the v1 ASIL D qualified baseline until separately qualified.",
+      "mitigation": "Excluded from v1 qualified scope in qualification/TOOL_CLASSIFICATION.md; use non-LTO -O0/-O2/-Oz builds for v1 qualification claims.",
+      "status": "not_applicable",
+      "verified_by": "qualification/TOOL_CLASSIFICATION.md"
+    },
+    {
+      "id": "UP-LLVM-004",
+      "upstream": "llvm",
+      "upstream_ref": "llvm/llvm-project (clang -fexceptions / -frtti DWARF unwind)",
+      "baseline": "llvmorg-22.1.8",
+      "component": "clang / libunwind",
+      "v1_reachable": false,
+      "severity": "low",
+      "summary": "C++ exception unwinding and RTTI code paths are excluded from deterministic v1 safety builds.",
+      "mitigation": "rustauto-safety-check enforces -fno-exceptions and -fno-rtti on all C++ safety compilations targeting TriCore/RH850.",
+      "status": "not_applicable",
+      "verified_by": "scripts/test-qualification-negative.py"
+    }
+  ]
+}
