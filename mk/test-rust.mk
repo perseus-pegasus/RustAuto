@@ -3,7 +3,7 @@
 .PHONY: verify-tblgen test-codegen test-rustc test-core test-link test-alloc test-abi test-fpu \
 	test-opt-levels test-opt-size test-safety test-validation test-std test-std-cpp-interop \
 	test-isa-ext test-rh850-isa test-tricore-isa test-qual-negative test-qkit \
-	test-fls-validation test-clause12-audit
+	test-fls-validation test-clause12-audit test-compiletest test-compiletest-upstream
 
 RUSTC_ISOLATED = @mkdir -p $(1) && $(3) -o $(1)/$(notdir $(2)) && mv -f $(1)/$(notdir $(2)) $(2) && rm -rf $(1)
 
@@ -368,6 +368,12 @@ test-fls-validation: install-toolchain build/bsp/tricore_start_qemu.o build/bsp/
 
 test-clause12-audit: install-toolchain build/bsp/tricore_start_qemu.o build/bsp/tricore_tc4xx_start_ram.o ## Run ISO 26262-8 Clause 12 compiler_builtins audit
 	python3 scripts/audit-target-libs.py --json build/clause12/clause12_audit.json --md build/clause12/clause12_audit.md
+
+test-compiletest: install-toolchain build/bsp/tricore_start_qemu.o ## Run RustAuto rustc compiletest suite (UI, LLVM IR/ASM FileCheck, QEMU run-pass)
+	python3 scripts/run-compiletest.py --json build/validation/compiletest_report.json
+
+test-compiletest-upstream: ## Run curated upstream rustc x.py compiletest subset against stage-1 rustc (requires upstream/rust)
+	python3 scripts/run-compiletest.py --upstream curated
 
 test-qkit: install-toolchain ## Run Customer Qualification Kit (QKit) and generate TQR report
 	python3 scripts/run-qkit.py --prefix build/toolchain --out-dir build/qkit

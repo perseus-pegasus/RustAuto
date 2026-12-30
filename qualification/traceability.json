@@ -1030,6 +1030,35 @@
       ],
       "qkit_gates": [],
       "status": "Verified"
+    },
+    {
+      "id": "REQ-QUAL-04",
+      "category": "qualification",
+      "summary": "RustAuto rustc compiletest suite (ui pass/fail diagnostics, codegen-llvm & assembly-llvm FileCheck, and run-pass QEMU tc37x tests) plus optional upstream x.py compiletest bridge",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "tests/compiletest/ui",
+        "tests/compiletest/codegen-llvm",
+        "tests/compiletest/assembly-llvm",
+        "tests/compiletest/run-pass",
+        "scripts/run-compiletest.py",
+        "tests/test_compiletest.py",
+        "mk/test-rust.mk"
+      ],
+      "test_artifacts": [
+        "scripts/run-compiletest.py",
+        "tests/test_compiletest.py"
+      ],
+      "make_gates": [
+        "test-compiletest",
+        "test-python-host"
+      ],
+      "qkit_gates": [],
+      "status": "Verified"
     }
   ],
   "fls_mapping": [

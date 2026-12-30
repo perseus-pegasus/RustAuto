@@ -448,7 +448,8 @@ PYTHON_HOST_TEST_SUITES := \
 	tests/test_fls_validation.py \
 	tests/test_audit_target_libs.py \
 	tests/test_traceability.py \
-	tests/test_upstream_errata.py
+	tests/test_upstream_errata.py \
+	tests/test_compiletest.py
 
 PYTHON_HOST_TEST_TARGETS := $(addprefix test-python-host-,$(PYTHON_HOST_TEST_SUITES))
 .PHONY: $(PYTHON_HOST_TEST_TARGETS)
