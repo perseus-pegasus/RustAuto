@@ -4,6 +4,8 @@
 	test-opt-levels test-opt-size test-safety test-validation test-std test-std-cpp-interop \
 	test-isa-ext test-rh850-isa test-tricore-isa test-qual-negative test-qkit
 
+RUSTC_ISOLATED = @mkdir -p $(1) && $(3) -o $(1)/$(notdir $(2)) && mv -f $(1)/$(notdir $(2)) $(2) && rm -rf $(1)
+
 TBLGEN_OUTPUT_NAMES := $(patsubst -gen-%,%,$(TBLGEN_MODES)) disasm
 TBLGEN_TRICORE_INCS := $(foreach m,$(TBLGEN_OUTPUT_NAMES),build/tblgen/TriCore/TriCoreGen$(m).inc)
 TBLGEN_RH850_INCS := $(foreach m,$(TBLGEN_OUTPUT_NAMES),build/tblgen/RH850/RH850Gen$(m).inc)
@@ -92,7 +94,10 @@ test-core: build-sysroot ## Verify core/compiler_builtins and #![no_std] builds
 		exp=$$([ "$$tag" = tricore ] && echo 'Siemens Tricore' || echo 'Renesas V850 (using RH850 ABI)'); \
 		for e in asm obj; do \
 			ext=$$([ "$$e" = asm ] && echo s || echo o); \
-			$(RUSTC_STAGE1) --target $$tgt --edition 2024 --emit=$$e -O -L build/sysroot/$$tgt --extern core=build/sysroot/$$tgt/libcore.rlib --extern compiler_builtins=build/sysroot/$$tgt/libcompiler_builtins.rlib tests/rustc/nostd_core_smoke.rs -o build/rustc/nostd_core_smoke.$$tag.$$ext; \
+			mkdir -p build/rustc/.cgu-core; \
+			$(RUSTC_STAGE1) --target $$tgt --edition 2024 --emit=$$e -O -L build/sysroot/$$tgt --extern core=build/sysroot/$$tgt/libcore.rlib --extern compiler_builtins=build/sysroot/$$tgt/libcompiler_builtins.rlib tests/rustc/nostd_core_smoke.rs -o build/rustc/.cgu-core/nostd_core_smoke.$$tag.$$ext; \
+			mv -f build/rustc/.cgu-core/nostd_core_smoke.$$tag.$$ext build/rustc/nostd_core_smoke.$$tag.$$ext; \
+			rm -rf build/rustc/.cgu-core; \
 		done; \
 		readelf -h build/sysroot/$$tgt/libcore.rlib 2>/dev/null | grep -q "$$exp"; \
 		readelf -h build/sysroot/$$tgt/libcompiler_builtins.rlib 2>/dev/null | grep -q "$$exp"; \
@@ -156,9 +161,9 @@ define OPT_MATRIX_RULE
 build/rustc/opt_matrix/.opt_$(1)-O$(2).stamp: build/sysroot/$(1)/libcore.rlib build/sysroot/$(1)/libcompiler_builtins.rlib $$(RUSTC_STAGE1) $$(wildcard tests/rustc/fpu_smoke.rs tests/rustc/nostd_core_smoke.rs) $$(FORCE_PREREQ)
 	@mkdir -p $$(@D)
 	@echo "[opt-matrix] $(1) -C opt-level=$(2)"
-	$$(RUSTC_STAGE1) --target $(1) --edition 2024 --emit=obj -C opt-level=$(2) -C extra-filename=-$(1)-O$(2) --extern core=build/sysroot/$(1)/libcore.rlib --extern compiler_builtins=build/sysroot/$(1)/libcompiler_builtins.rlib tests/rustc/fpu_smoke.rs -o build/rustc/opt_matrix/fpu_$(1)-O$(2).o
+	$$(call RUSTC_ISOLATED,build/rustc/opt_matrix/.cgu-$(1)-O$(2),build/rustc/opt_matrix/fpu_$(1)-O$(2).o,$$(RUSTC_STAGE1) --target $(1) --edition 2024 --emit=obj -C opt-level=$(2) --extern core=build/sysroot/$(1)/libcore.rlib --extern compiler_builtins=build/sysroot/$(1)/libcompiler_builtins.rlib tests/rustc/fpu_smoke.rs)
 	$$(call CHECK_ELF_MACHINE,$(1),build/rustc/opt_matrix/fpu_$(1)-O$(2).o)
-	$$(RUSTC_STAGE1) --target $(1) --edition 2024 --emit=obj -C opt-level=$(2) -C extra-filename=-$(1)-O$(2) --extern core=build/sysroot/$(1)/libcore.rlib --extern compiler_builtins=build/sysroot/$(1)/libcompiler_builtins.rlib tests/rustc/nostd_core_smoke.rs -o build/rustc/opt_matrix/core_$(1)-O$(2).o
+	$$(call RUSTC_ISOLATED,build/rustc/opt_matrix/.cgu-$(1)-O$(2),build/rustc/opt_matrix/core_$(1)-O$(2).o,$$(RUSTC_STAGE1) --target $(1) --edition 2024 --emit=obj -C opt-level=$(2) --extern core=build/sysroot/$(1)/libcore.rlib --extern compiler_builtins=build/sysroot/$(1)/libcompiler_builtins.rlib tests/rustc/nostd_core_smoke.rs)
 	$$(call CHECK_ELF_MACHINE,$(1),build/rustc/opt_matrix/core_$(1)-O$(2).o)
 	@touch $$@
 endef
@@ -170,11 +175,18 @@ test-opt-levels: build-sysroot $(OPT_MATRIX_STAMPS) ## Verify -O0/-O2/-Oz optimi
 test-opt-size: test-link test-fpu ## Verify code-size compression (-Oz) & scheduler output
 	@mkdir -p build/rustc
 	@set -e; for opt in 2 z; do \
-		$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) -g -C opt-level=$$opt -C link-arg=-Tbsp/tricore-tc3xx/qemu-testboard.x -C link-arg=build/bsp/tricore_start_qemu.o tests/rustc/tricore_exec_smoke.rs -o build/rustc/tricore_exec_o$$opt.elf; \
-		$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) --emit=obj -C opt-level=$$opt tests/rustc/nostd_core_smoke.rs -o build/rustc/nostd_o$$opt.tricore.o; \
-		$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) --emit=obj -C opt-level=$$opt tests/rustc/nostd_core_smoke.rs -o build/rustc/nostd_o$$opt.rh850.o; \
-		$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) --emit=obj -C opt-level=$$opt tests/validation/val_coremark_bench.rs -o build/rustc/coremark_o$$opt.tricore.o; \
-		$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) --emit=obj -C opt-level=$$opt tests/validation/val_coremark_bench.rs -o build/rustc/coremark_o$$opt.rh850.o; \
+		mkdir -p build/rustc/.cgu-opt-size; \
+		$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) -g -C opt-level=$$opt -C link-arg=-Tbsp/tricore-tc3xx/qemu-testboard.x -C link-arg=build/bsp/tricore_start_qemu.o tests/rustc/tricore_exec_smoke.rs -o build/rustc/.cgu-opt-size/tricore_exec_o$$opt.elf; \
+		mv -f build/rustc/.cgu-opt-size/tricore_exec_o$$opt.elf build/rustc/tricore_exec_o$$opt.elf; \
+		$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) --emit=obj -C opt-level=$$opt tests/rustc/nostd_core_smoke.rs -o build/rustc/.cgu-opt-size/nostd_o$$opt.tricore.o; \
+		mv -f build/rustc/.cgu-opt-size/nostd_o$$opt.tricore.o build/rustc/nostd_o$$opt.tricore.o; \
+		$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) --emit=obj -C opt-level=$$opt tests/rustc/nostd_core_smoke.rs -o build/rustc/.cgu-opt-size/nostd_o$$opt.rh850.o; \
+		mv -f build/rustc/.cgu-opt-size/nostd_o$$opt.rh850.o build/rustc/nostd_o$$opt.rh850.o; \
+		$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) --emit=obj -C opt-level=$$opt tests/validation/val_coremark_bench.rs -o build/rustc/.cgu-opt-size/coremark_o$$opt.tricore.o; \
+		mv -f build/rustc/.cgu-opt-size/coremark_o$$opt.tricore.o build/rustc/coremark_o$$opt.tricore.o; \
+		$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) --emit=obj -C opt-level=$$opt tests/validation/val_coremark_bench.rs -o build/rustc/.cgu-opt-size/coremark_o$$opt.rh850.o; \
+		mv -f build/rustc/.cgu-opt-size/coremark_o$$opt.rh850.o build/rustc/coremark_o$$opt.rh850.o; \
+		rm -rf build/rustc/.cgu-opt-size; \
 	done
 	readelf -h build/rustc/tricore_exec_oz.elf | grep -q "Siemens Tricore"
 	python3 scripts/elf32_util.py check-size build/rustc/tricore_exec_oz.elf build/rustc/tricore_exec_o2.elf --max-small 576 --label "opt-size TriCore exec"
@@ -187,20 +199,23 @@ test-opt-size: test-link test-fpu ## Verify code-size compression (-Oz) & schedu
 	$(LLVM_OBJDUMP) -d --mcpu=rh850g4mh build/rustc/rh850_exec_smoke.elf > build/rustc/rh850_exec_smoke.dis
 	$(call CHECK_DISASM,build/rustc/rh850_exec_smoke.dis,rh850_exec_smoke,"prepare" "dispose")
 	printf "\tsld.w 8[ep], r6\n\tsst.w r6, 8[ep]\n" | $(LLVM_MC) -triple=rh850-unknown-none-eabi -mcpu=rh850g4mh -filetype=obj - -o build/rustc/rh850_short_ep.o
-	$(call RUSTC_NOSTD,tricore-tc18-unknown-none-eabi) --emit=obj -O tests/rustc/fpu_smoke.rs -o build/rustc/fpu_tc18_sched.o
-	$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) --emit=obj -O tests/rustc/fpu_smoke.rs -o build/rustc/fpu_g4mh_sched.o
+	$(call RUSTC_ISOLATED,build/rustc/.cgu-opt-size,build/rustc/fpu_tc18_sched.o,$(call RUSTC_NOSTD,tricore-tc18-unknown-none-eabi) --emit=obj -O tests/rustc/fpu_smoke.rs)
+	$(call RUSTC_ISOLATED,build/rustc/.cgu-opt-size,build/rustc/fpu_g4mh_sched.o,$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) --emit=obj -O tests/rustc/fpu_smoke.rs)
 	@echo "Code-size compression (-Oz), RH850 prepare/dispose + FPU, and dual-issue scheduler tests passed."
 
 test-safety: check-specs test-link ## Verify safety gates (.stack_sizes, repro, DWARF)
 	@mkdir -p build/rustc
-	$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) --emit=obj -O -Z emit-stack-sizes tests/rustc/tricore_exec_smoke.rs -o build/rustc/tricore_stack.o
+	$(call RUSTC_ISOLATED,build/rustc/.cgu-safety,build/rustc/tricore_stack.o,$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) --emit=obj -O -Z emit-stack-sizes tests/rustc/tricore_exec_smoke.rs)
 	readelf -S build/rustc/tricore_stack.o | grep -q "\.stack_sizes"
-	$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) --emit=obj -O -Z emit-stack-sizes tests/rustc/rh850_exec_smoke.rs -o build/rustc/rh850_stack.o
+	$(call RUSTC_ISOLATED,build/rustc/.cgu-safety,build/rustc/rh850_stack.o,$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) --emit=obj -O -Z emit-stack-sizes tests/rustc/rh850_exec_smoke.rs)
 	readelf -S build/rustc/rh850_stack.o | grep -q "\.stack_sizes"
 	@set -e; for pair in tricore-tc162-unknown-none-eabi:tricore rh850-g4mh-unknown-none-eabi:rh850; do \
 		tgt="$${pair%%:*}"; tag="$${pair#*:}"; \
 		for n in 1 2; do \
-			$(RUSTC_STAGE1) --target $$tgt --edition 2024 --emit=obj -O --remap-path-prefix=$$(pwd)=/src --extern core=build/sysroot/$$tgt/libcore.rlib --extern compiler_builtins=build/sysroot/$$tgt/libcompiler_builtins.rlib tests/rustc/nostd_core_smoke.rs -o build/rustc/repro$$n.$$tag.o; \
+			mkdir -p build/rustc/.cgu-safety; \
+			$(RUSTC_STAGE1) --target $$tgt --edition 2024 --emit=obj -O --remap-path-prefix=$$(pwd)=/src --extern core=build/sysroot/$$tgt/libcore.rlib --extern compiler_builtins=build/sysroot/$$tgt/libcompiler_builtins.rlib tests/rustc/nostd_core_smoke.rs -o build/rustc/.cgu-safety/repro$$n.$$tag.o; \
+			mv -f build/rustc/.cgu-safety/repro$$n.$$tag.o build/rustc/repro$$n.$$tag.o; \
+			rm -rf build/rustc/.cgu-safety; \
 		done; \
 		cmp -s build/rustc/repro1.$$tag.o build/rustc/repro2.$$tag.o; \
 		readelf -s build/rustc/$${tag}_exec_smoke.elf | grep -q " _start$$"; \
@@ -218,9 +233,9 @@ VAL_COREMARK_ELFS := $(foreach o,2 z,build/validation/val_coremark_O$(o).elf)
 
 build/validation/.val_atomics_tricore.stamp: build/sysroot/tricore-tc162-unknown-none-eabi/libcore.rlib build/sysroot/tricore-tc162-unknown-none-eabi/libcompiler_builtins.rlib $(STAGE1_RUST_LLD) build/bsp/tricore_start_qemu.o $(RUSTC_STAGE1) $(wildcard tests/validation/val_atomics.rs bsp/tricore-tc3xx/qemu-testboard.x) $(FORCE_PREREQ)
 	@mkdir -p $(@D)
-	$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) --emit=asm -O -C extra-filename=-tricore tests/validation/val_atomics.rs -o build/validation/val_atomics.tricore.s
-	$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) --emit=obj -O -C extra-filename=-tricore tests/validation/val_atomics.rs -o build/validation/val_atomics.tricore.o
-	$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) -g -O -C extra-filename=-tricore -C link-arg=-Tbsp/tricore-tc3xx/qemu-testboard.x -C link-arg=build/bsp/tricore_start_qemu.o tests/validation/val_atomics.rs -o build/validation/val_atomics.elf
+	$(call RUSTC_ISOLATED,build/validation/.cgu-atomics-tricore,build/validation/val_atomics.tricore.s,$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) --emit=asm -O tests/validation/val_atomics.rs)
+	$(call RUSTC_ISOLATED,build/validation/.cgu-atomics-tricore,build/validation/val_atomics.tricore.o,$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) --emit=obj -O tests/validation/val_atomics.rs)
+	$(call RUSTC_ISOLATED,build/validation/.cgu-atomics-tricore,build/validation/val_atomics.elf,$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) -g -O -C link-arg=-Tbsp/tricore-tc3xx/qemu-testboard.x -C link-arg=build/bsp/tricore_start_qemu.o tests/validation/val_atomics.rs)
 	$(call CHECK_DISASM,build/validation/val_atomics.tricore.s,tricore atomics,"cmpswap\.w" "swap\.w" "dsync")
 	! grep -qE "__(atomic|sync)_" build/validation/val_atomics.tricore.s
 	printf "\tswap.w [a4]0, d2\n\tcmpswap.w [a4]0, e2\n" | $(LLVM_MC) -triple=tricore-unknown-none-eabi -mcpu=tc37x -filetype=obj - -o build/validation/tricore_atomic_mc.o
@@ -229,9 +244,9 @@ build/validation/.val_atomics_tricore.stamp: build/sysroot/tricore-tc162-unknown
 
 build/validation/.val_atomics_rh850.stamp: build/sysroot/rh850-g4mh-unknown-none-eabi/libcore.rlib build/sysroot/rh850-g4mh-unknown-none-eabi/libcompiler_builtins.rlib $(STAGE1_RUST_LLD) build/bsp/rh850_start.o $(RUSTC_STAGE1) $(wildcard tests/validation/val_atomics.rs bsp/rh850-u2x/memory.x) $(FORCE_PREREQ)
 	@mkdir -p $(@D)
-	$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) --emit=asm -O -C extra-filename=-rh850 tests/validation/val_atomics.rs -o build/validation/val_atomics.rh850.s
-	$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) --emit=obj -O -C extra-filename=-rh850 tests/validation/val_atomics.rs -o build/validation/val_atomics.rh850.o
-	$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) -g -O -C extra-filename=-rh850 -C link-arg=-Tbsp/rh850-u2x/memory.x -C link-arg=build/bsp/rh850_start.o tests/validation/val_atomics.rs -o build/validation/val_atomics.rh850.elf
+	$(call RUSTC_ISOLATED,build/validation/.cgu-atomics-rh850,build/validation/val_atomics.rh850.s,$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) --emit=asm -O tests/validation/val_atomics.rs)
+	$(call RUSTC_ISOLATED,build/validation/.cgu-atomics-rh850,build/validation/val_atomics.rh850.o,$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) --emit=obj -O tests/validation/val_atomics.rs)
+	$(call RUSTC_ISOLATED,build/validation/.cgu-atomics-rh850,build/validation/val_atomics.rh850.elf,$(call RUSTC_NOSTD,rh850-g4mh-unknown-none-eabi) -g -O -C link-arg=-Tbsp/rh850-u2x/memory.x -C link-arg=build/bsp/rh850_start.o tests/validation/val_atomics.rs)
 	$(call CHECK_DISASM,build/validation/val_atomics.rh850.s,rh850 atomics,"ldl\.w" "stc\.w" "ldl\.bu" "stc\.b" "ldl\.hu" "stc\.h" "cll" "syncm")
 	! grep -qE "__(atomic|sync)_" build/validation/val_atomics.rh850.s
 	$(LLVM_OBJDUMP) -d --mcpu=rh850g4mh build/validation/val_atomics.rh850.elf > build/validation/val_atomics.rh850.dis
@@ -243,8 +258,8 @@ define VAL_SEM_REPRO_RULE
 build/validation/val_sem_$(1)_O$(2).sha256: build/sysroot/$(1)/libcore.rlib build/sysroot/$(1)/libcompiler_builtins.rlib $$(RUSTC_STAGE1) $$(wildcard tests/validation/val_core_semantics.rs) $$(FORCE_PREREQ)
 	@mkdir -p $$(@D)
 	@echo "[validation-semantics] $(1) -C opt-level=$(2)"
-	$$(RUSTC_STAGE1) --target $(1) --edition 2024 --emit=obj -C opt-level=$(2) -C extra-filename=-$(1)-O$(2) --remap-path-prefix=$$$$(pwd)=/src --extern core=build/sysroot/$(1)/libcore.rlib --extern compiler_builtins=build/sysroot/$(1)/libcompiler_builtins.rlib tests/validation/val_core_semantics.rs -o build/validation/val_sem_$(1)_O$(2)_a.o
-	$$(RUSTC_STAGE1) --target $(1) --edition 2024 --emit=obj -C opt-level=$(2) -C extra-filename=-$(1)-O$(2) --remap-path-prefix=$$$$(pwd)=/src --extern core=build/sysroot/$(1)/libcore.rlib --extern compiler_builtins=build/sysroot/$(1)/libcompiler_builtins.rlib tests/validation/val_core_semantics.rs -o build/validation/val_sem_$(1)_O$(2)_b.o
+	$$(call RUSTC_ISOLATED,build/validation/.cgu-sem-$(1)-O$(2),build/validation/val_sem_$(1)_O$(2)_a.o,$$(RUSTC_STAGE1) --target $(1) --edition 2024 --emit=obj -C opt-level=$(2) --remap-path-prefix=$$$$(pwd)=/src --extern core=build/sysroot/$(1)/libcore.rlib --extern compiler_builtins=build/sysroot/$(1)/libcompiler_builtins.rlib tests/validation/val_core_semantics.rs)
+	$$(call RUSTC_ISOLATED,build/validation/.cgu-sem-$(1)-O$(2),build/validation/val_sem_$(1)_O$(2)_b.o,$$(RUSTC_STAGE1) --target $(1) --edition 2024 --emit=obj -C opt-level=$(2) --remap-path-prefix=$$$$(pwd)=/src --extern core=build/sysroot/$(1)/libcore.rlib --extern compiler_builtins=build/sysroot/$(1)/libcompiler_builtins.rlib tests/validation/val_core_semantics.rs)
 	cmp -s build/validation/val_sem_$(1)_O$(2)_a.o build/validation/val_sem_$(1)_O$(2)_b.o
 	(cd build/validation && sha256sum "val_sem_$(1)_O$(2)_a.o" > "val_sem_$(1)_O$(2).sha256")
 endef
@@ -256,20 +271,20 @@ build/validation/reproducibility.sha256: $(VAL_SEM_SHA256S)
 
 $(VAL_COREMARK_O2_OBJS): build/validation/val_coremark_%_O2.o: build/sysroot/%/libcore.rlib build/sysroot/%/libcompiler_builtins.rlib $(RUSTC_STAGE1) $(wildcard tests/validation/val_coremark_bench.rs) $(FORCE_PREREQ)
 	@mkdir -p $(@D)
-	$(RUSTC_STAGE1) --target $* --edition 2024 --emit=obj -C opt-level=2 -C extra-filename=-$*-O2 --extern core=build/sysroot/$*/libcore.rlib --extern compiler_builtins=build/sysroot/$*/libcompiler_builtins.rlib tests/validation/val_coremark_bench.rs -o $@
+	$(call RUSTC_ISOLATED,build/validation/.cgu-cm-$*-O2,$@,$(RUSTC_STAGE1) --target $* --edition 2024 --emit=obj -C opt-level=2 --extern core=build/sysroot/$*/libcore.rlib --extern compiler_builtins=build/sysroot/$*/libcompiler_builtins.rlib tests/validation/val_coremark_bench.rs)
 
 $(VAL_COREMARK_OZ_OBJS): build/validation/val_coremark_%_Oz.o: build/sysroot/%/libcore.rlib build/sysroot/%/libcompiler_builtins.rlib $(RUSTC_STAGE1) $(wildcard tests/validation/val_coremark_bench.rs) $(FORCE_PREREQ)
 	@mkdir -p $(@D)
-	$(RUSTC_STAGE1) --target $* --edition 2024 --emit=obj -C opt-level=z -C extra-filename=-$*-Oz --extern core=build/sysroot/$*/libcore.rlib --extern compiler_builtins=build/sysroot/$*/libcompiler_builtins.rlib tests/validation/val_coremark_bench.rs -o $@
+	$(call RUSTC_ISOLATED,build/validation/.cgu-cm-$*-Oz,$@,$(RUSTC_STAGE1) --target $* --edition 2024 --emit=obj -C opt-level=z --extern core=build/sysroot/$*/libcore.rlib --extern compiler_builtins=build/sysroot/$*/libcompiler_builtins.rlib tests/validation/val_coremark_bench.rs)
 
 $(VAL_SEM_ELFS): build/validation/val_core_semantics_O%.elf: build/sysroot/tricore-tc162-unknown-none-eabi/libcore.rlib build/sysroot/tricore-tc162-unknown-none-eabi/libcompiler_builtins.rlib $(STAGE1_RUST_LLD) build/bsp/tricore_start_qemu.o $(RUSTC_STAGE1) $(wildcard tests/validation/val_core_semantics.rs bsp/tricore-tc3xx/qemu-testboard.x) $(FORCE_PREREQ)
 	@mkdir -p $(@D)
-	$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) -g -C opt-level=$* -C extra-filename=-elf-O$* -C link-arg=-Tbsp/tricore-tc3xx/qemu-testboard.x -C link-arg=build/bsp/tricore_start_qemu.o tests/validation/val_core_semantics.rs -o $@
+	$(call RUSTC_ISOLATED,build/validation/.cgu-sem-elf-O$*,$@,$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) -g -C opt-level=$* -C link-arg=-Tbsp/tricore-tc3xx/qemu-testboard.x -C link-arg=build/bsp/tricore_start_qemu.o tests/validation/val_core_semantics.rs)
 	$(LLVM_DWARFDUMP) --verify $@
 
 $(VAL_COREMARK_ELFS): build/validation/val_coremark_O%.elf: build/sysroot/tricore-tc162-unknown-none-eabi/libcore.rlib build/sysroot/tricore-tc162-unknown-none-eabi/libcompiler_builtins.rlib $(STAGE1_RUST_LLD) build/bsp/tricore_start_qemu.o $(RUSTC_STAGE1) $(wildcard tests/validation/val_coremark_bench.rs bsp/tricore-tc3xx/qemu-testboard.x) $(FORCE_PREREQ)
 	@mkdir -p $(@D)
-	$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) -g -C opt-level=$* -C extra-filename=-elf-O$* -C link-arg=-Tbsp/tricore-tc3xx/qemu-testboard.x -C link-arg=build/bsp/tricore_start_qemu.o tests/validation/val_coremark_bench.rs -o $@
+	$(call RUSTC_ISOLATED,build/validation/.cgu-cm-elf-O$*,$@,$(call RUSTC_NOSTD,tricore-tc162-unknown-none-eabi) -g -C opt-level=$* -C link-arg=-Tbsp/tricore-tc3xx/qemu-testboard.x -C link-arg=build/bsp/tricore_start_qemu.o tests/validation/val_coremark_bench.rs)
 
 test-validation: test-link build/validation/.val_atomics_tricore.stamp build/validation/.val_atomics_rh850.stamp build/validation/reproducibility.sha256 $(VAL_COREMARK_OBJS) $(VAL_SEM_ELFS) $(VAL_COREMARK_ELFS) ## Verify native atomics, semantics matrix, CoreMark, and SHA-256 repro
 	python3 scripts/elf32_util.py check-size --label coremark-flash \
