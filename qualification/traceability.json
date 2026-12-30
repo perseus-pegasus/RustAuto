@@ -1059,6 +1059,31 @@
       ],
       "qkit_gates": [],
       "status": "Verified"
+    },
+    {
+      "id": "REQ-QUAL-05",
+      "category": "qualification",
+      "summary": "Deterministic UB-free #![no_std] Rust differential fuzzer (host vs. QEMU tc37x across -O0/-O2/-Oz + TC1.8/RH850 ELF+DWARF) and external Rustlantis MIR differential adapter (--rustlantis-bin)",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "scripts/rust-fuzz-qemu.py",
+        "tests/test_rust_fuzz.py",
+        "mk/test-rust.mk"
+      ],
+      "test_artifacts": [
+        "scripts/rust-fuzz-qemu.py",
+        "tests/test_rust_fuzz.py"
+      ],
+      "make_gates": [
+        "test-rust-fuzz",
+        "test-python-host"
+      ],
+      "qkit_gates": [],
+      "status": "Verified"
     }
   ],
   "fls_mapping": [

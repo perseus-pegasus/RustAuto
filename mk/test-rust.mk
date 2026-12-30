@@ -3,7 +3,8 @@
 .PHONY: verify-tblgen test-codegen test-rustc test-core test-link test-alloc test-abi test-fpu \
 	test-opt-levels test-opt-size test-safety test-validation test-std test-std-cpp-interop \
 	test-isa-ext test-rh850-isa test-tricore-isa test-qual-negative test-qkit \
-	test-fls-validation test-clause12-audit test-compiletest test-compiletest-upstream
+	test-fls-validation test-clause12-audit test-compiletest test-compiletest-upstream \
+	test-rust-fuzz test-rustlantis
 
 RUSTC_ISOLATED = @mkdir -p $(1) && $(3) -o $(1)/$(notdir $(2)) && mv -f $(1)/$(notdir $(2)) $(2) && rm -rf $(1)
 
@@ -374,6 +375,13 @@ test-compiletest: install-toolchain build/bsp/tricore_start_qemu.o ## Run RustAu
 
 test-compiletest-upstream: ## Run curated upstream rustc x.py compiletest subset against stage-1 rustc (requires upstream/rust)
 	python3 scripts/run-compiletest.py --upstream curated
+
+test-rust-fuzz: install-toolchain build/bsp/tricore_start_qemu.o build/bsp/tricore_tc4xx_start_ram.o build/bsp/rh850_start.o ## Run deterministic UB-free #![no_std] Rust differential fuzzer on QEMU tc37x + TC1.8/RH850 ELF
+	python3 scripts/rust-fuzz-qemu.py --count $(RUST_FUZZ_COUNT) --seed $(RUST_FUZZ_SEED) --json build/validation/rust_fuzz_report.json
+
+test-rustlantis: install-toolchain ## Run external Rustlantis MIR differential fuzzer on TriCore std QEMU (requires RUSTLANTIS_BIN)
+	@test -n "$(RUSTLANTIS_BIN)" || (echo "ERROR: set RUSTLANTIS_BIN=/path/to/rustlantis-generate" >&2; exit 2)
+	python3 scripts/rust-fuzz-qemu.py --rustlantis-bin "$(RUSTLANTIS_BIN)" --count $(RUST_FUZZ_COUNT) --seed $(RUST_FUZZ_SEED) --json build/validation/rustlantis_report.json
 
 test-qkit: install-toolchain ## Run Customer Qualification Kit (QKit) and generate TQR report
 	python3 scripts/run-qkit.py --prefix build/toolchain --out-dir build/qkit

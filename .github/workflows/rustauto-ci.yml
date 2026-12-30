@@ -183,10 +183,10 @@ jobs:
           if-no-files-found: error
           path: build/validation/reproducibility.sha256
 
-      - name: Run ISO 26262-8 Qualification Suites (Negative, FLS, Clause 12, Compiletest & QKit)
+      - name: Run ISO 26262-8 Qualification Suites (Negative, FLS, Clause 12, Compiletest, Fuzz & QKit)
         run: |
           make LLC=build/llvm-rustc/bin/llc \
-               test-qual-negative test-fls-validation test-clause12-audit test-compiletest test-qkit
+               test-qual-negative test-fls-validation test-clause12-audit test-compiletest test-rust-fuzz test-qkit
           python3 scripts/verify-traceability.py \
                --tqr build/qkit/TQR.json \
                --fls-report build/validation/fls_validation_report.json
@@ -201,6 +201,7 @@ jobs:
             build/qkit/TQR.md
             build/validation/fls_validation_report.json
             build/validation/compiletest_report.json
+            build/validation/rust_fuzz_report.json
             build/clause12/clause12_audit.json
             build/clause12/clause12_audit.md
 

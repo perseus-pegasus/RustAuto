@@ -36,7 +36,7 @@ Tool Impact (**TI**) and Tool Error Detection (**TD**) follow ISO 26262-8:2018 T
 
 | Component | Role / Use Case | Potential Malfunction | TI | TD | TCL | Qualification Method (Table 4/5) | In-Repo Verification Gate |
 | :--- | :--- | :--- | :---: | :---: | :---: | :--- | :--- |
-| `rustc` (1.101.0 + patch) | Compiles Rust source to target LLVM IR / objects | Silent miscompilation, wrong ABI, broken panic/overflow lowering | TI2 | TD3 | **TCL3** | Method 1c (Tool Validation) | `make test-validation`, `make test-fls-validation`, `make test-compiletest`, `make test-qual-negative`, `make test-qkit` |
+| `rustc` (1.101.0 + patch) | Compiles Rust source to target LLVM IR / objects | Silent miscompilation, wrong ABI, broken panic/overflow lowering | TI2 | TD3 | **TCL3** | Method 1c (Tool Validation) | `make test-validation`, `make test-fls-validation`, `make test-compiletest`, `make test-rust-fuzz`, `make test-qual-negative`, `make test-qkit` |
 | `clang` / `clang++` (LLVM 22.1.8) | Compiles C11 / C++17 source to target objects | Silent miscompilation, wrong calling convention, UB mishandling | TI2 | TD3 | **TCL3** | Method 1c (Tool Validation) | `make test-c-diff`, `make test-c-fuzz`, `make test-qual-negative`, SuperTest (if C/C++ in v1) |
 | `rust-lld` / `lld` (LLD 22.1.8) | Links objects, resolves relocations, emits ELFs | Wrong relocation, silent truncation/overflow, dropped init sections | TI2 | TD3 | **TCL3** | Method 1c (Tool Validation) | `make test-link`, `make test-qual-negative`, `make test-illd-interop` |
 | `llvm-ar` | Archives `.o` into static libraries | Missing/corrupted archive member | TI2 | TD2 | **TCL2** | Method 1c (Tool Validation) / link check | `make test-link`, `make test-standalone-c` |
@@ -86,6 +86,7 @@ Code linked into the target ECU binary is **not** covered by Clause 11 tool qual
 | **Clause 12 `compiler_builtins` Audit** | In Repo | `scripts/audit-target-libs.py` (`make test-clause12-audit`) verifying boundary inputs, zero undefined/`alloc`/`std` symbols, and TC1.6.2 soft-float vs. TC1.8 DFPU |
 | **Bidirectional Traceability** | In Repo | `qualification/traceability.json` + `scripts/verify-traceability.py` cross-checking `FLS` ↔ `REQ-*` ↔ tests ↔ `TQR.json` |
 | **`rustc` Compiletest Suite** | In Repo | `scripts/run-compiletest.py` (`make test-compiletest`) covering `ui`, `codegen-llvm`, `assembly-llvm`, and QEMU `run-pass`, plus local `x.py` bridge (`make test-compiletest-upstream`) |
+| **Rust Differential Fuzzer & Rustlantis Adapter** | In Repo | `scripts/rust-fuzz-qemu.py` (`make test-rust-fuzz`) running deterministic UB-free `#![no_std]` Rust programs across `-O0`/`-O2`/`-Oz` on QEMU `tc37x` + TC1.8/RH850 ELF+DWARF, plus external `--rustlantis-bin` adapter (`make test-rustlantis`) |
 | **C11/C++17 Conformance Suite** | Pending (if in v1) | License and execute **Solid Sands SuperTest** (+ **SuperGuard** for `libc`/`libm`) on target hardware across v1 flags |
 | **Physical Silicon & PFLASH Boot** | Partial | TC4D9XP RAM-HIL complete; run full validation + **PFLASH boot** on physical TC3xx and TC4xx boards (RH850 deferred to v2) |
 | **Upstream Errata & LTS Branch** | In Repo (Baseline) | Baseline ledger in `qualification/upstream_errata.json` & [UPSTREAM_ERRATA.md](UPSTREAM_ERRATA.md) (`scripts/check-upstream-errata.py`); continue ongoing triage & SLA on frozen LTS branch |

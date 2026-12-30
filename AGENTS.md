@@ -89,7 +89,7 @@ make LLC=build/llvm-rustc/bin/llc \
      test-opt-levels test-opt-size test-safety \
      test-validation test-isa-ext test-rh850-isa test-tricore-isa \
      build-u2b24e-hil build-u2b24e-hil-ext build-u2b24e-hil-hv \
-     test-qual-negative test-fls-validation test-clause12-audit test-compiletest test-qkit
+     test-qual-negative test-fls-validation test-clause12-audit test-compiletest test-rust-fuzz test-qkit
 ```
 
 > Note: `test-rh850-isa` recursively runs `build-u2b24e-hil-c` and `build-u2b24e-hil-std`, and `test-tricore-isa` recursively runs `build-tc4d9-hil`, `build-tc4d9-hil-ext`, `build-tc4d9-hil-hv`, `build-tc4d9-hil-c`, `build-tc4d9-hil-smp`, `build-tc4d9-hil-std`, and `build-tc4d9-hil-std-smp`. Do not pass those duplicate targets separately.
@@ -134,4 +134,5 @@ Do **not** wire the following targets into `.github/workflows/rustauto-ci.yml`:
 
 - `test-vendor-abi` and `bench-vendor`: require proprietary vendor compilers (`tricore-elf-gcc` from AURIX GCC and `ccrh` from Renesas CC-RH).
 - `test-compiletest-upstream`: requires the full `upstream/rust/tests/` checkout (not stored in `compiler-cache`); run locally after `scripts/sync-upstream.sh --confirm` and `make build-rustc`.
+- `test-rustlantis`: requires an external Rustlantis generator binary (`RUSTLANTIS_BIN=/path/to/rustlantis-generate`, kept outside `Cargo.lock`).
 - `hil-tc4d9*`, `hil-u2b24e*`, `*-hil`: require live AURIX TC4D9XP / RH850 U2B24E hardware debug probes (`iC7mini` + `winIDEA` or Renesas E2).
