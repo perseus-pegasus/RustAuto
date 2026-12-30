@@ -135,6 +135,10 @@ TriCoreRegisterInfo::getReservedRegs(const MachineFunction &MF) const {
     Reserved.set(TriCore::A14);
     markSuperRegs(Reserved, TriCore::A14);
   }
+  if (hasStackRealignment(MF) && MF.getFrameInfo().hasVarSizedObjects()) {
+    Reserved.set(TriCore::A13);
+    markSuperRegs(Reserved, TriCore::A13);
+  }
   return Reserved;
 }
 
@@ -187,13 +191,30 @@ bool TriCoreRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
 
   int FrameIndex = MI.getOperand(FIOperandNum).getIndex();
   bool UseFP = ST.getFrameLowering()->hasFP(MF);
-  int64_t Offset = MFI.getObjectOffset(FrameIndex) +
-                   MI.getOperand(FIOperandNum + 1).getImm();
-  if (!UseFP)
-    Offset += static_cast<int64_t>(MFI.getStackSize()) + SPAdj;
+  bool NeedsRealign = hasStackRealignment(MF);
+  bool HasVLA = MFI.hasVarSizedObjects();
+  int64_t ImmOff = MI.getOperand(FIOperandNum + 1).getImm();
+  int64_t StackSize = static_cast<int64_t>(MFI.getStackSize());
+  Register BaseReg;
+  int64_t Offset = MFI.getObjectOffset(FrameIndex) + ImmOff;
+  if (NeedsRealign) {
+    if (FrameIndex < 0) {
+      BaseReg = TriCore::A14;
+    } else if (HasVLA) {
+      BaseReg = TriCore::A13;
+      Offset += StackSize;
+    } else {
+      BaseReg = TriCore::A10;
+      Offset += StackSize + SPAdj;
+    }
+  } else {
+    BaseReg = UseFP ? TriCore::A14 : TriCore::A10;
+    if (!UseFP)
+      Offset += StackSize + SPAdj;
+  }
 
   if (isInt<10>(Offset)) {
-    MI.getOperand(FIOperandNum).ChangeToRegister(getFrameRegister(MF), false);
+    MI.getOperand(FIOperandNum).ChangeToRegister(BaseReg, false);
     MI.getOperand(FIOperandNum + 1).ChangeToImmediate(Offset);
     return false;
   }
@@ -202,7 +223,7 @@ bool TriCoreRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
   if (isInt<16>(Offset)) {
     if (unsigned BolOpc = getFrameIndexBolOpcode(MI.getOpcode())) {
       MI.setDesc(TII.get(BolOpc));
-      MI.getOperand(FIOperandNum).ChangeToRegister(getFrameRegister(MF), false);
+      MI.getOperand(FIOperandNum).ChangeToRegister(BaseReg, false);
       MI.getOperand(FIOperandNum + 1).ChangeToImmediate(Offset);
       return false;
     }
@@ -210,7 +231,7 @@ bool TriCoreRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
 
   MachineBasicBlock &MBB = *MI.getParent();
   DebugLoc DL = MI.getDebugLoc();
-  Register Base = getFrameRegister(MF);
+  Register Base = BaseReg;
   int64_t Rem = Offset;
   while (!isInt<10>(Rem)) {
     int64_t Step = std::clamp<int64_t>(Rem, -32768, 32764);

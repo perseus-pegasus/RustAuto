@@ -89,7 +89,7 @@ make LLC=build/llvm-rustc/bin/llc \
      test-opt-levels test-opt-size test-safety \
      test-validation test-isa-ext test-rh850-isa test-tricore-isa \
      build-u2b24e-hil build-u2b24e-hil-ext build-u2b24e-hil-hv \
-     test-qual-negative test-fls-validation test-clause12-audit test-compiletest test-rust-fuzz test-qkit
+     test-qual-negative test-fls-validation test-clause12-audit test-compiletest test-core-alloc test-abi-torture test-rust-fuzz test-qkit
 ```
 
 > Note: `test-rh850-isa` recursively runs `build-u2b24e-hil-c` and `build-u2b24e-hil-std`, and `test-tricore-isa` recursively runs `build-tc4d9-hil`, `build-tc4d9-hil-ext`, `build-tc4d9-hil-hv`, `build-tc4d9-hil-c`, `build-tc4d9-hil-smp`, `build-tc4d9-hil-std`, and `build-tc4d9-hil-std-smp`. Do not pass those duplicate targets separately.

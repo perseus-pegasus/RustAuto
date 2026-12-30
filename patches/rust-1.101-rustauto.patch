@@ -1,3 +1,24 @@
+diff --git a/compiler/rustc_abi/src/callconv/reg.rs b/compiler/rustc_abi/src/callconv/reg.rs
+index 5c6715c43..f73f1e091 100644
+--- a/compiler/rustc_abi/src/callconv/reg.rs
++++ b/compiler/rustc_abi/src/callconv/reg.rs
+@@ -8,6 +8,8 @@
+ #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
+ pub enum RegKind {
+     Integer,
++    /// Explicit pointer register class for targets with separate address/data banks (e.g., TriCore).
++    Pointer,
+     Float,
+     /// The IBM extended-precision format: a pair of `f64`s, each passed in its own register.
+     /// This variant is needed to distinguish IEEE f128 and IBM f128 in the backends.
+@@ -90,6 +92,7 @@ pub fn align<C: HasDataLayout>(&self, cx: &C) -> Align {
+                 _ => panic!("unsupported float: {self:?}"),
+             },
+             RegKind::PpcF128 => dl.f128_align,
++            RegKind::Pointer => dl.pointer_align(),
+             RegKind::Vector { .. } => dl.rust_vector_align(self.size),
+         }
+     }
 diff --git a/compiler/rustc_abi/src/canon_abi.rs b/compiler/rustc_abi/src/canon_abi.rs
 index 6b4963ae9..f2b53900c 100644
 --- a/compiler/rustc_abi/src/canon_abi.rs
@@ -132,10 +153,18 @@ index be28edcbf..dd69b124e 100644
              abi,
              feature: sym::link_llvm_intrinsics,
 diff --git a/compiler/rustc_codegen_gcc/src/abi.rs b/compiler/rustc_codegen_gcc/src/abi.rs
-index 4e910b691..9cea4e15e 100644
+index 4e910b691..4bea5c477 100644
 --- a/compiler/rustc_codegen_gcc/src/abi.rs
 +++ b/compiler/rustc_codegen_gcc/src/abi.rs
-@@ -370,6 +370,12 @@ pub fn conv_to_fn_attribute<'gcc>(sess: &Session, conv: CanonAbi) -> Option<FnAt
+@@ -92,6 +92,7 @@ impl GccType for Reg {
+     fn gcc_type<'gcc>(&self, cx: &CodegenCx<'gcc, '_>) -> Type<'gcc> {
+         match self.kind {
+             RegKind::Integer => cx.type_ix(self.size.bits()),
++            RegKind::Pointer => cx.type_ptr(),
+             RegKind::Float => match self.size.bits() {
+                 32 => cx.type_f32(),
+                 64 => cx.type_f64(),
+@@ -370,6 +371,12 @@ pub fn conv_to_fn_attribute<'gcc>(sess: &Session, conv: CanonAbi) -> Option<FnAt
              InterruptKind::Msp430 => FnAttribute::Msp430Interrupt,
              InterruptKind::RiscvMachine => FnAttribute::RiscvInterrupt("machine"),
              InterruptKind::RiscvSupervisor => FnAttribute::RiscvInterrupt("supervisor"),
@@ -149,10 +178,18 @@ index 4e910b691..9cea4e15e 100644
          },
          CanonAbi::X86(x86_call) => match x86_call {
 diff --git a/compiler/rustc_codegen_llvm/src/abi.rs b/compiler/rustc_codegen_llvm/src/abi.rs
-index 6a80d1436..edb66b791 100644
+index 6a80d1436..9dff718db 100644
 --- a/compiler/rustc_codegen_llvm/src/abi.rs
 +++ b/compiler/rustc_codegen_llvm/src/abi.rs
-@@ -476,6 +476,24 @@ fn apply_attrs_llfn(
+@@ -140,6 +140,7 @@ impl LlvmType for Reg {
+     fn llvm_type<'ll>(&self, cx: &CodegenCx<'ll, '_>) -> &'ll Type {
+         match self.kind {
+             RegKind::Integer => cx.type_ix(self.size.bits()),
++            RegKind::Pointer => cx.type_ptr(),
+             RegKind::Float => match self.size.bits() {
+                 16 => cx.type_f16(),
+                 32 => cx.type_f32(),
+@@ -476,6 +477,24 @@ fn apply_attrs_llfn(
              CanonAbi::Interrupt(InterruptKind::RiscvSupervisor) => {
                  func_attrs.push(llvm::CreateAttrStringValue(cx.llcx, "interrupt", "supervisor"))
              }
@@ -177,7 +214,7 @@ index 6a80d1436..edb66b791 100644
              CanonAbi::Arm(ArmCall::CCmseNonSecureEntry) => {
                  func_attrs.push(llvm::CreateAttrString(cx.llcx, "cmse_nonsecure_entry"))
              }
-@@ -796,7 +814,14 @@ pub(crate) fn to_llvm_calling_convention(sess: &Session, abi: CanonAbi) -> llvm:
+@@ -796,7 +815,14 @@ pub(crate) fn to_llvm_calling_convention(sess: &Session, abi: CanonAbi) -> llvm:
              InterruptKind::Avr => llvm::AvrInterrupt,
              InterruptKind::AvrNonBlocking => llvm::AvrNonBlockingInterrupt,
              InterruptKind::Msp430 => llvm::Msp430Intr,
@@ -662,6 +699,19 @@ index c53091ae1..58b592eef 100644
              std::assert_matches!(stability, CVariadicStatus::Unstable { .. });
  
              // Clang uses the LLVM implementation for these architectures.
+diff --git a/compiler/rustc_codegen_ssa/src/mir/naked_asm.rs b/compiler/rustc_codegen_ssa/src/mir/naked_asm.rs
+index 691d57373..919228855 100644
+--- a/compiler/rustc_codegen_ssa/src/mir/naked_asm.rs
++++ b/compiler/rustc_codegen_ssa/src/mir/naked_asm.rs
+@@ -490,7 +490,7 @@ fn wasm_type<'tcx>(signature: &mut String, arg_abi: &ArgAbi<'_, Ty<'tcx>>, ptr_t
+                     ..=8 => "f64",
+                     _ => ptr_type,
+                 },
+-                RegKind::PpcF128 => bug!("not a valid wasm type"),
++                RegKind::PpcF128 | RegKind::Pointer => bug!("not a valid wasm type"),
+                 RegKind::Vector { .. } => "v128",
+             };
+ 
 diff --git a/compiler/rustc_llvm/build.rs b/compiler/rustc_llvm/build.rs
 index 450b98f20..119f6f6bf 100644
 --- a/compiler/rustc_llvm/build.rs
@@ -1994,7 +2044,7 @@ index 8fb176bbe..1707917bf 100644
              Abi::RustTail => rustc_abi::ExternAbi::RustTail,
              Abi::Custom => rustc_abi::ExternAbi::Custom,
 diff --git a/compiler/rustc_public/src/unstable/convert/stable/abi.rs b/compiler/rustc_public/src/unstable/convert/stable/abi.rs
-index 45f3fa26c..af80a6ff2 100644
+index 45f3fa26c..5c8ecf615 100644
 --- a/compiler/rustc_public/src/unstable/convert/stable/abi.rs
 +++ b/compiler/rustc_public/src/unstable/convert/stable/abi.rs
 @@ -142,6 +142,12 @@ fn stable(&self, _: &mut Tables<'_, BridgeTys>, _: &CompilerCtxt<'_, BridgeTys>)
@@ -2010,6 +2060,15 @@ index 45f3fa26c..af80a6ff2 100644
                  InterruptKind::X86 => CallConvention::X86Intr,
              },
              CanonAbi::X86(x86_call) => match x86_call {
+@@ -246,7 +252,7 @@ fn stable<'cx>(
+     ) -> Self::T {
+         Reg {
+             kind: match self.kind {
+-                rustc_abi::RegKind::Integer => RegKind::Integer,
++                rustc_abi::RegKind::Integer | rustc_abi::RegKind::Pointer => RegKind::Integer,
+                 rustc_abi::RegKind::Float => RegKind::Float,
+                 rustc_abi::RegKind::PpcF128 => RegKind::Float,
+                 rustc_abi::RegKind::Vector { .. } => RegKind::Vector,
 diff --git a/compiler/rustc_public/src/unstable/convert/stable/ty.rs b/compiler/rustc_public/src/unstable/convert/stable/ty.rs
 index 51dd03a25..6a6abd319 100644
 --- a/compiler/rustc_public/src/unstable/convert/stable/ty.rs
@@ -2606,6 +2665,32 @@ index 000000000..ccaed0e80
 +        out.write_str(self.name())
 +    }
 +}
+diff --git a/compiler/rustc_target/src/callconv/aarch64.rs b/compiler/rustc_target/src/callconv/aarch64.rs
+index be7420b3a..a7b07f801 100644
+--- a/compiler/rustc_target/src/callconv/aarch64.rs
++++ b/compiler/rustc_target/src/callconv/aarch64.rs
+@@ -32,7 +32,7 @@ fn is_homogeneous_aggregate<'a, Ty, C>(cx: &C, arg: &mut ArgAbi<'a, Ty>) -> Opti
+ 
+         let valid_unit = match unit.kind {
+             RegKind::Integer => false,
+-            RegKind::PpcF128 => unreachable!(),
++            RegKind::PpcF128 | RegKind::Pointer => unreachable!(),
+             // The softfloat ABI treats floats like integers, so they
+             // do not get homogeneous aggregate treatment.
+             RegKind::Float => cx.target_spec().rustc_abi != Some(RustcAbi::Softfloat),
+diff --git a/compiler/rustc_target/src/callconv/arm.rs b/compiler/rustc_target/src/callconv/arm.rs
+index f226dcdcd..db310d586 100644
+--- a/compiler/rustc_target/src/callconv/arm.rs
++++ b/compiler/rustc_target/src/callconv/arm.rs
+@@ -26,7 +26,7 @@ fn is_homogeneous_aggregate<'a, Ty, C>(cx: &C, arg: &mut ArgAbi<'a, Ty>) -> Opti
+         let valid_unit = match unit.kind {
+             RegKind::Integer => false,
+             RegKind::Float => true,
+-            RegKind::PpcF128 => unreachable!(),
++            RegKind::PpcF128 | RegKind::Pointer => unreachable!(),
+             RegKind::Vector { .. } => unit.size.bits() == 64 || unit.size.bits() == 128,
+         };
+ 
 diff --git a/compiler/rustc_target/src/callconv/mod.rs b/compiler/rustc_target/src/callconv/mod.rs
 index 5dbee88b1..5710b1ed7 100644
 --- a/compiler/rustc_target/src/callconv/mod.rs
@@ -2632,6 +2717,19 @@ index 5dbee88b1..5710b1ed7 100644
              Arch::Wasm32 | Arch::Wasm64 => wasm::compute_abi_info(cx, self),
              Arch::Bpf => bpf::compute_abi_info(cx, self),
              arch @ (Arch::SpirV | Arch::Other(_)) => {
+diff --git a/compiler/rustc_target/src/callconv/powerpc64.rs b/compiler/rustc_target/src/callconv/powerpc64.rs
+index ae56d57ba..9cd3de3ca 100644
+--- a/compiler/rustc_target/src/callconv/powerpc64.rs
++++ b/compiler/rustc_target/src/callconv/powerpc64.rs
+@@ -79,7 +79,7 @@ fn is_homogeneous_aggregate<'a, Ty, C>(
+         }
+ 
+         let valid_unit = match unit.kind {
+-            RegKind::Integer => false,
++            RegKind::Integer | RegKind::Pointer => false,
+             RegKind::Float | RegKind::PpcF128 => true,
+             RegKind::Vector { .. } => unit.size.bits() == 128,
+         };
 diff --git a/compiler/rustc_target/src/callconv/rh850.rs b/compiler/rustc_target/src/callconv/rh850.rs
 new file mode 100644
 index 000000000..7c1151930
@@ -2710,25 +2808,62 @@ index 000000000..7c1151930
 +}
 diff --git a/compiler/rustc_target/src/callconv/tricore.rs b/compiler/rustc_target/src/callconv/tricore.rs
 new file mode 100644
-index 000000000..3e9f65b1a
+index 000000000..ffa6a54e2
 --- /dev/null
 +++ b/compiler/rustc_target/src/callconv/tricore.rs
-@@ -0,0 +1,61 @@
-+use rustc_abi::{BackendRepr, Primitive, Reg, TyAbiInterface};
+@@ -0,0 +1,101 @@
++use rustc_abi::{
++    BackendRepr, FieldsShape, Primitive, Reg, RegKind, Size, TyAbiInterface, TyAndLayout, Variants,
++};
 +
 +use crate::callconv::{ArgAbi, FnAbi, PassMode};
 +
-+fn coerce_small_aggregate<Ty>(arg: &mut ArgAbi<'_, Ty>) {
++fn is_single_pointer_struct<'a, Ty, C>(cx: &C, layout: TyAndLayout<'a, Ty>) -> bool
++where
++    Ty: TyAbiInterface<'a, C> + Copy,
++{
++    match layout.backend_repr {
++        BackendRepr::Scalar(s) => matches!(s.primitive(), Primitive::Pointer(_)),
++        BackendRepr::Memory { sized: true } => {
++            if !matches!(layout.variants, Variants::Single { .. })
++                || !matches!(layout.fields, FieldsShape::Arbitrary { .. })
++            {
++                return false;
++            }
++            let mut single: Option<(Size, TyAndLayout<'a, Ty>)> = None;
++            for i in 0..layout.fields.count() {
++                let f = layout.field(cx, i);
++                if f.is_1zst() {
++                    continue;
++                }
++                if single.is_some() {
++                    return false;
++                }
++                single = Some((layout.fields.offset(i), f));
++            }
++            match single {
++                Some((offset, f)) if offset == Size::ZERO && f.size == layout.size => {
++                    is_single_pointer_struct(cx, f)
++                }
++                _ => false,
++            }
++        }
++        _ => false,
++    }
++}
++
++fn coerce_small_aggregate<'a, Ty, C>(cx: &C, arg: &mut ArgAbi<'a, Ty>)
++where
++    Ty: TyAbiInterface<'a, C> + Copy,
++{
 +    let bits = arg.layout.size.bits();
 +    if bits == 0 {
 +        arg.mode = PassMode::Ignore;
 +    } else if bits > 64 {
 +        arg.make_indirect();
 +    } else if bits <= 32 {
-+        if matches!(
-+            arg.layout.backend_repr,
-+            BackendRepr::Scalar(s) if matches!(s.primitive(), Primitive::Pointer(_))
-+        ) {
++        if is_single_pointer_struct(cx, arg.layout) {
++            arg.cast_to(Reg { kind: RegKind::Pointer, size: arg.layout.size });
 +            return;
 +        }
 +        arg.cast_to(Reg::i32());
@@ -2737,9 +2872,12 @@ index 000000000..3e9f65b1a
 +    }
 +}
 +
-+fn classify_ret<Ty>(ret: &mut ArgAbi<'_, Ty>) {
++fn classify_ret<'a, Ty, C>(cx: &C, ret: &mut ArgAbi<'a, Ty>)
++where
++    Ty: TyAbiInterface<'a, C> + Copy,
++{
 +    if ret.layout.is_aggregate() {
-+        coerce_small_aggregate(ret);
++        coerce_small_aggregate(cx, ret);
 +    } else {
 +        ret.extend_integer_width_to(32);
 +    }
@@ -2754,7 +2892,7 @@ index 000000000..3e9f65b1a
 +        return;
 +    }
 +    if arg.layout.is_aggregate() {
-+        coerce_small_aggregate(arg);
++        coerce_small_aggregate(cx, arg);
 +    } else {
 +        arg.extend_integer_width_to(32);
 +    }
@@ -2765,7 +2903,7 @@ index 000000000..3e9f65b1a
 +    Ty: TyAbiInterface<'a, C> + Copy,
 +{
 +    if !fn_abi.ret.is_ignore() {
-+        classify_ret(&mut fn_abi.ret);
++        classify_ret(cx, &mut fn_abi.ret);
 +    }
 +
 +    for arg in fn_abi.args.iter_mut() {

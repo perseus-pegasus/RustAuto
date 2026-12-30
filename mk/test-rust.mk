@@ -4,7 +4,7 @@
 	test-opt-levels test-opt-size test-safety test-validation test-std test-std-cpp-interop \
 	test-isa-ext test-rh850-isa test-tricore-isa test-qual-negative test-qkit \
 	test-fls-validation test-clause12-audit test-compiletest test-compiletest-upstream \
-	test-rust-fuzz test-rustlantis
+	test-rust-fuzz test-rustlantis test-core-alloc test-abi-torture
 
 RUSTC_ISOLATED = @mkdir -p $(1) && $(3) -o $(1)/$(notdir $(2)) && mv -f $(1)/$(notdir $(2)) $(2) && rm -rf $(1)
 
@@ -382,6 +382,12 @@ test-rust-fuzz: install-toolchain build/bsp/tricore_start_qemu.o build/bsp/trico
 test-rustlantis: install-toolchain ## Run external Rustlantis MIR differential fuzzer on TriCore std QEMU (requires RUSTLANTIS_BIN)
 	@test -n "$(RUSTLANTIS_BIN)" || (echo "ERROR: set RUSTLANTIS_BIN=/path/to/rustlantis-generate" >&2; exit 2)
 	python3 scripts/rust-fuzz-qemu.py --rustlantis-bin "$(RUSTLANTIS_BIN)" --count $(RUST_FUZZ_COUNT) --seed $(RUST_FUZZ_SEED) --json build/validation/rustlantis_report.json
+
+test-core-alloc: install-toolchain build/bsp/tricore_start_qemu.o build/bsp/tricore_tc4xx_start_ram.o build/bsp/rh850_start.o ## Run custom #![no_std] test harness and core/alloc suite on QEMU tc37x + TC1.8/RH850 ELF
+	python3 scripts/test-core-alloc.py --json build/validation/core_alloc_report.json
+
+test-abi-torture: install-toolchain build/bsp/tricore_start_qemu.o build/bsp/tricore_tc4xx_start_ram.o build/bsp/rh850_start.o ## Run differential bidirectional ABI & C-interop torture suite on QEMU tc37x + TC1.8/RH850 EABI/CC-RH ELF
+	python3 scripts/test-abi-torture.py --json build/validation/abi_torture_report.json
 
 test-qkit: install-toolchain ## Run Customer Qualification Kit (QKit) and generate TQR report
 	python3 scripts/run-qkit.py --prefix build/toolchain --out-dir build/qkit

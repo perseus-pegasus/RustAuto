@@ -70,7 +70,8 @@ bool TriCoreFrameLowering::needsLowerContextSave(
     return false;
 
   const MachineFrameInfo &MFI = MF.getFrameInfo();
-  if (MFI.hasCalls() || MFI.hasVarSizedObjects())
+  if (MFI.hasCalls() || MFI.hasVarSizedObjects() ||
+      ST.getRegisterInfo()->hasStackRealignment(MF))
     return true;
 
   const TargetRegisterInfo *TRI = ST.getRegisterInfo();
@@ -121,7 +122,8 @@ bool TriCoreFrameLowering::needsLowerContextSave(
 
 bool TriCoreFrameLowering::hasFPImpl(const MachineFunction &MF) const {
   const MachineFrameInfo &MFI = MF.getFrameInfo();
-  return MFI.hasVarSizedObjects() || MFI.isFrameAddressTaken();
+  return MFI.hasVarSizedObjects() || MFI.isFrameAddressTaken() ||
+         ST.getRegisterInfo()->hasStackRealignment(MF);
 }
 
 bool TriCoreFrameLowering::hasReservedCallFrame(
@@ -206,20 +208,43 @@ void TriCoreFrameLowering::emitPrologue(MachineFunction &MF,
                   nullptr, TRI->getDwarfRegNum(TriCore::A14, true)));
   }
 
-  if (StackSize == 0)
+  const bool NeedsRealign = TRI->hasStackRealignment(MF);
+  const bool HasVLA = MFI.hasVarSizedObjects();
+
+  if (StackSize == 0 && !NeedsRealign)
     return;
 
-  if (StackSize <= 255) {
-    BuildMI(MBB, MBBI, DL, TII->get(TriCore::SUB_A16_sp))
-        .addImm(static_cast<int64_t>(StackSize));
-  } else {
-    emitStackAdjustment(MBB, MBBI, DL, TII, -static_cast<int64_t>(StackSize));
+  if (StackSize != 0) {
+    if (StackSize <= 255) {
+      BuildMI(MBB, MBBI, DL, TII->get(TriCore::SUB_A16_sp))
+          .addImm(static_cast<int64_t>(StackSize));
+    } else {
+      emitStackAdjustment(MBB, MBBI, DL, TII, -static_cast<int64_t>(StackSize));
+    }
+
+    if (NeedsCFI && !UseFP)
+      emitCFI(MBBI, DL,
+              MCCFIInstruction::cfiDefCfaOffset(nullptr,
+                                                static_cast<int>(StackSize)));
   }
 
-  if (NeedsCFI && !UseFP)
-    emitCFI(MBBI, DL,
-            MCCFIInstruction::cfiDefCfaOffset(nullptr,
-                                              static_cast<int>(StackSize)));
+  if (NeedsRealign) {
+    unsigned Shift = llvm::Log2(MFI.getMaxAlign());
+    BuildMI(MBB, MBBI, DL, TII->get(TriCore::MOV_D32_ra), TriCore::D0)
+        .addReg(TriCore::A10);
+    BuildMI(MBB, MBBI, DL, TII->get(TriCore::SH32_ri), TriCore::D0)
+        .addReg(TriCore::D0)
+        .addImm(-static_cast<int64_t>(Shift));
+    BuildMI(MBB, MBBI, DL, TII->get(TriCore::SH32_ri), TriCore::D0)
+        .addReg(TriCore::D0)
+        .addImm(static_cast<int64_t>(Shift));
+    BuildMI(MBB, MBBI, DL, TII->get(TriCore::MOV_A32_rd), TriCore::A10)
+        .addReg(TriCore::D0);
+    if (HasVLA) {
+      BuildMI(MBB, MBBI, DL, TII->get(TriCore::MOV_AA16), TriCore::A13)
+          .addReg(TriCore::A10);
+    }
+  }
 }
 
 void TriCoreFrameLowering::emitEpilogue(MachineFunction &MF,

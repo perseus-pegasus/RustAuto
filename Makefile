@@ -451,7 +451,9 @@ PYTHON_HOST_TEST_SUITES := \
 	tests/test_traceability.py \
 	tests/test_upstream_errata.py \
 	tests/test_compiletest.py \
-	tests/test_rust_fuzz.py
+	tests/test_rust_fuzz.py \
+	tests/test_core_alloc.py \
+	tests/test_abi_torture.py
 
 PYTHON_HOST_TEST_TARGETS := $(addprefix test-python-host-,$(PYTHON_HOST_TEST_SUITES))
 .PHONY: $(PYTHON_HOST_TEST_TARGETS)

@@ -1084,6 +1084,60 @@
       ],
       "qkit_gates": [],
       "status": "Verified"
+    },
+    {
+      "id": "REQ-QUAL-06",
+      "category": "qualification",
+      "summary": "Custom #![no_std] test harness (custom_test_frameworks, zero-static mut coalescing FreeListAlloc, leak tracking, negative fail-closed QEMU check) and 24-test core/alloc validation suite",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "tests/validation/nostd_test_harness.rs",
+        "tests/validation/val_core_alloc_suite.rs",
+        "scripts/test-core-alloc.py",
+        "tests/test_core_alloc.py",
+        "mk/test-rust.mk"
+      ],
+      "test_artifacts": [
+        "scripts/test-core-alloc.py",
+        "tests/test_core_alloc.py"
+      ],
+      "make_gates": [
+        "test-core-alloc",
+        "test-python-host"
+      ],
+      "qkit_gates": [],
+      "status": "Verified"
+    },
+    {
+      "id": "REQ-QUAL-07",
+      "category": "qualification",
+      "summary": "Differential bidirectional ABI and C-interop torture suite (S1..S32, packed/aligned structs, ptr/int mixes, register exhaustion and stack spills, i64 backfill, unions/enums, callbacks, varargs + va_copy, nested sret) across matched and cross-opt pairings",
+      "iso_clauses": [
+        "ISO 26262-8:2018 Clause 11"
+      ],
+      "fls_clauses": [],
+      "v1_qualified_scope": true,
+      "implementation_files": [
+        "tests/clang/abi_torture_c.c",
+        "tests/clang/abi_torture_rust.rs",
+        "scripts/test-abi-torture.py",
+        "tests/test_abi_torture.py",
+        "mk/test-rust.mk"
+      ],
+      "test_artifacts": [
+        "scripts/test-abi-torture.py",
+        "tests/test_abi_torture.py"
+      ],
+      "make_gates": [
+        "test-abi-torture",
+        "test-python-host"
+      ],
+      "qkit_gates": [],
+      "status": "Verified"
     }
   ],
   "fls_mapping": [
